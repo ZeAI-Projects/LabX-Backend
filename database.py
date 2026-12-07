@@ -1,28 +1,45 @@
 import os
-from urllib.parse import quote_plus
+
 
 from dotenv import load_dotenv
 from sqlalchemy import create_engine
+from sqlalchemy.engine import URL
 from sqlalchemy.orm import declarative_base, sessionmaker
 
 load_dotenv()
 
-DB_USER = os.getenv("DB_USER", "postgres")
-DB_PASSWORD = os.getenv("DB_PASSWORD", "postgres")
-DB_HOST = os.getenv("DB_HOST", "localhost")
-DB_PORT = os.getenv("DB_PORT", "5432")
-DB_NAME = os.getenv("DB_NAME", "postgres")
+_DATABASE_VARIABLES = ("DB_USER", "DB_PASSWORD", "DB_HOST", "DB_PORT", "DB_NAME")
+_missing_variables = [name for name in _DATABASE_VARIABLES if not os.getenv(name)]
+if _missing_variables:
+    raise RuntimeError(
+        "Missing required database environment variables: "
+        + ", ".join(_missing_variables)
+    )
 
-encoded_user = quote_plus(DB_USER)
-encoded_password = quote_plus(DB_PASSWORD)
+try:
+    _database_port = int(os.environ["DB_PORT"])
+except ValueError as error:
+    raise RuntimeError("DB_PORT must be an integer.") from error
+if not 1 <= _database_port <= 65535:
+    raise RuntimeError("DB_PORT must be between 1 and 65535.")
 
-database_url = (
-    f"postgresql://{encoded_user}:{encoded_password}@{DB_HOST}:{DB_PORT}/{DB_NAME}"
+_connect_args: dict[str, int | str] = {"connect_timeout": 10}
+if os.getenv("DB_SSLMODE"):
+    _connect_args["sslmode"] = os.environ["DB_SSLMODE"]
+
+database_url = URL.create(
+    drivername="postgresql+psycopg2",
+    username=os.environ["DB_USER"],
+    password=os.environ["DB_PASSWORD"],
+    host=os.environ["DB_HOST"],
+    port=_database_port,
+    database=os.environ["DB_NAME"],
 )
 
 engine = create_engine(
     database_url,
-    pool_pre_ping=True
+    pool_pre_ping=True,
+    connect_args=_connect_args,
 )
 
 session_local = sessionmaker(
@@ -35,8 +52,7 @@ base = declarative_base()
 
 
 def get_database():
-    print("Creating a new database session...")
-    print(f"Database URL: {database_url}")
+    """Yield a database session and always close it after the request."""
     database = session_local()
 
     try:
