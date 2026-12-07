@@ -1,61 +1,23 @@
-import os
+from collections.abc import AsyncIterator
+from functools import lru_cache
+
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.orm import declarative_base
+
+from config import get_settings
 
 
-from dotenv import load_dotenv
-from sqlalchemy import create_engine
-from sqlalchemy.engine import URL
-from sqlalchemy.orm import declarative_base, sessionmaker
+@lru_cache
+def session_factory() -> async_sessionmaker[AsyncSession]:
+    # SQLAlchemy uses the project DATABASE_URL from the server environment only.
+    # No public client or browser should receive this credential.
+    engine = create_async_engine(get_settings().database_url, pool_pre_ping=True)
+    return async_sessionmaker(engine, expire_on_commit=False)
 
-load_dotenv()
-
-_DATABASE_VARIABLES = ("DB_USER", "DB_PASSWORD", "DB_HOST", "DB_PORT", "DB_NAME")
-_missing_variables = [name for name in _DATABASE_VARIABLES if not os.getenv(name)]
-if _missing_variables:
-    raise RuntimeError(
-        "Missing required database environment variables: "
-        + ", ".join(_missing_variables)
-    )
-
-try:
-    _database_port = int(os.environ["DB_PORT"])
-except ValueError as error:
-    raise RuntimeError("DB_PORT must be an integer.") from error
-if not 1 <= _database_port <= 65535:
-    raise RuntimeError("DB_PORT must be between 1 and 65535.")
-
-_connect_args: dict[str, int | str] = {"connect_timeout": 10}
-if os.getenv("DB_SSLMODE"):
-    _connect_args["sslmode"] = os.environ["DB_SSLMODE"]
-
-database_url = URL.create(
-    drivername="postgresql+psycopg2",
-    username=os.environ["DB_USER"],
-    password=os.environ["DB_PASSWORD"],
-    host=os.environ["DB_HOST"],
-    port=_database_port,
-    database=os.environ["DB_NAME"],
-)
-
-engine = create_engine(
-    database_url,
-    pool_pre_ping=True,
-    connect_args=_connect_args,
-)
-
-session_local = sessionmaker(
-    autocommit=False,
-    autoflush=False,
-    bind=engine
-)
 
 base = declarative_base()
 
 
-def get_database():
-    """Yield a database session and always close it after the request."""
-    database = session_local()
-
-    try:
-        yield database
-    finally:
-        database.close()
+async def get_db_session() -> AsyncIterator[AsyncSession]:
+    async with session_factory()() as session:
+        yield session

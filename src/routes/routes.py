@@ -1,6 +1,10 @@
-from fastapi import APIRouter
+import uuid
 
-from src.routes.achievements_routes import router as achievements_router
+from fastapi import APIRouter, Depends, Request
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from src.controllers.achievements_controller import get_achievements
+from database import get_db_session
 
 router = APIRouter()
 router.include_router(achievements_router)
@@ -18,3 +22,24 @@ def health():
         "status_message": "healthy",
         "data": None,
     }
+
+
+@router.get("/achievements")
+async def achievements(database: AsyncSession = Depends(get_db_session)):
+    return await get_achievements(database)
+
+
+@router.get("/employee-details")
+async def employee_details(
+    request: Request,
+    database: AsyncSession = Depends(get_db_session),
+):
+    return await get_employee_details(request, database)
+
+
+@router.get("/employee-details/{employee_id}")
+async def employee_detail_by_id(
+    employee_id: uuid.UUID,
+    database: AsyncSession = Depends(get_db_session),
+):
+    return await get_employee_detail_by_id(employee_id, database)

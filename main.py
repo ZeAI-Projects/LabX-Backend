@@ -10,6 +10,7 @@ from src.utils.achievements_errors import (
     build_error_response,
 )
 
+
 app = FastAPI()
 app.include_router(router)
 
