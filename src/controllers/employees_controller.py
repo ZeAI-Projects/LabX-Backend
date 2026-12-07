@@ -3,7 +3,7 @@ import uuid
 import uuid
 
 from fastapi import Request, status
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.models.schemas import EmployeeResponse
 from src.service import employee_service
@@ -11,7 +11,7 @@ from src.utils.helper_utils import send_response
 from src.validators.employee_validations import validate_employee_list_params
 
 
-def get_employee_details(request: Request, database: Session):
+async def get_employee_details(request: Request, database: AsyncSession):
     try:
         query_params = dict(request.query_params)
 
@@ -26,7 +26,7 @@ def get_employee_details(request: Request, database: Session):
             return validation_error
 
         offset = (page - 1) * limit
-        employees = employee_service.get_employees(
+        employees = await employee_service.get_employees(
             database,
             search=search,
             offset=offset,
@@ -54,9 +54,9 @@ def get_employee_details(request: Request, database: Session):
         )
 
 
-def get_employee_detail_by_id(employee_id: uuid.UUID, database: Session):
+async def get_employee_detail_by_id(employee_id: uuid.UUID, database: AsyncSession):
     try:
-        employee = employee_service.get_employee_by_id(database, employee_id)
+        employee = await employee_service.get_employee_by_id(database, employee_id)
 
         if employee is None:
             return send_response(

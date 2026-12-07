@@ -1,13 +1,13 @@
 import uuid
 
 from sqlalchemy import or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.models.employee_model import Employee
 
 
-def get_all_employees(
-    database: Session,
+async def get_all_employees(
+    database: AsyncSession,
     search: str | None = None,
     offset: int = 0,
     limit: int = 10,
@@ -40,20 +40,20 @@ def get_all_employees(
         query = query.order_by(column.asc() if sort_by.lower() == "asc" else column.desc())
 
         query = query.offset(offset).limit(limit)
-        result = database.execute(query)
+        result = await database.execute(query)
         return result.scalars().all()
     except Exception as exc:
         print(f"Repository error: {str(exc)}")
         raise RuntimeError(f"Repository error while fetching employees: {str(exc)}") from exc
 
 
-def get_employee_by_id(
-    database: Session,
+async def get_employee_by_id(
+    database: AsyncSession,
     employee_id: uuid.UUID
 ) -> Employee | None:
     try:
         query = select(Employee).where(Employee.employee_id == employee_id)
-        result = database.execute(query)
+        result = await database.execute(query)
         return result.scalars().first()
     except Exception as exc:
         print(f"Repository error: {str(exc)}")

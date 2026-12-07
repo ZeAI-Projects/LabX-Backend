@@ -1,45 +1,23 @@
-import os
-from urllib.parse import quote_plus
+from collections.abc import AsyncIterator
+from functools import lru_cache
 
-from dotenv import load_dotenv
-from sqlalchemy import create_engine
-from sqlalchemy.orm import declarative_base, sessionmaker
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.orm import declarative_base
 
-load_dotenv()
+from config import get_settings
 
-DB_USER = os.getenv("DB_USER", "postgres")
-DB_PASSWORD = os.getenv("DB_PASSWORD", "postgres")
-DB_HOST = os.getenv("DB_HOST", "localhost")
-DB_PORT = os.getenv("DB_PORT", "5432")
-DB_NAME = os.getenv("DB_NAME", "postgres")
 
-encoded_user = quote_plus(DB_USER)
-encoded_password = quote_plus(DB_PASSWORD)
+@lru_cache
+def session_factory() -> async_sessionmaker[AsyncSession]:
+    # SQLAlchemy uses the project DATABASE_URL from the server environment only.
+    # No public client or browser should receive this credential.
+    engine = create_async_engine(get_settings().database_url, pool_pre_ping=True)
+    return async_sessionmaker(engine, expire_on_commit=False)
 
-database_url = (
-    f"postgresql://{encoded_user}:{encoded_password}@{DB_HOST}:{DB_PORT}/{DB_NAME}"
-)
-
-engine = create_engine(
-    database_url,
-    pool_pre_ping=True
-)
-
-session_local = sessionmaker(
-    autocommit=False,
-    autoflush=False,
-    bind=engine
-)
 
 base = declarative_base()
 
 
-def get_database():
-    print("Creating a new database session...")
-    print(f"Database URL: {database_url}")
-    database = session_local()
-
-    try:
-        yield database
-    finally:
-        database.close()
+async def get_db_session() -> AsyncIterator[AsyncSession]:
+    async with session_factory()() as session:
+        yield session

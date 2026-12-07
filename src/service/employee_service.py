@@ -1,12 +1,12 @@
 import uuid
 
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.repository import employee_repository
 
 
-def get_employees(
-    database: Session,
+async def get_employees(
+    database: AsyncSession,
     search: str | None = None,
     offset: int = 0,
     limit: int = 10,
@@ -14,7 +14,7 @@ def get_employees(
     sort_column: str = "first_name",
 ):
     try:
-        return employee_repository.get_all_employees(
+        return await employee_repository.get_all_employees(
             database,
             search=search,
             offset=offset,
@@ -27,12 +27,12 @@ def get_employees(
         raise RuntimeError(f"Error fetching employees: {str(exc)}") from exc
 
 
-def get_employee_by_id(
-    database: Session,
+async def get_employee_by_id(
+    database: AsyncSession,
     employee_id: uuid.UUID
 ):
     try:
-        return employee_repository.get_employee_by_id(
+        return await employee_repository.get_employee_by_id(
             database,
             employee_id
         )
