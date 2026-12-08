@@ -1,11 +1,102 @@
-from fastapi import FastAPI
+import logging
+
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from sqlalchemy.exc import DBAPIError
+from starlette.exceptions import HTTPException as StarletteHTTPException
 import uvicorn
 
 from src.routes.routes import router
+from src.utils.helper_utils import (
+    get_or_create_request_id,
+    log_sanitized_exception,
+    send_api_response,
+)
 
 
+logger = logging.getLogger(__name__)
 app = FastAPI()
 app.include_router(router)
+
+
+def _operation_name(request: Request) -> str:
+    route = request.scope.get("route")
+    return getattr(route, "name", "unmatched route")
+
+
+@app.exception_handler(RequestValidationError)
+async def request_validation_error_handler(request: Request, exc: RequestValidationError):
+    request_id = get_or_create_request_id(request)
+    return send_api_response(
+        status_code=400,
+        message="Bad Request",
+        error="Invalid request parameters.",
+        request_id=request_id,
+    )
+
+
+@app.exception_handler(StarletteHTTPException)
+async def http_exception_handler(request: Request, exc: StarletteHTTPException):
+    request_id = get_or_create_request_id(request)
+    if exc.status_code == 405:
+        return send_api_response(
+            status_code=400,
+            message="Bad Request",
+            error="Invalid HTTP method.",
+            request_id=request_id,
+        )
+    if exc.status_code == 404:
+        return send_api_response(
+            status_code=404,
+            message="Not Found",
+            error="The requested resource was not found.",
+            request_id=request_id,
+        )
+    if exc.status_code in (401, 429, 500):
+        return send_api_response(
+            status_code=exc.status_code,
+            message={
+                401: "Unauthorized",
+                429: "Too Many Requests",
+                500: "Internal Server Error",
+            }[exc.status_code],
+            error="The request could not be completed.",
+            request_id=request_id,
+        )
+    return send_api_response(
+        status_code=400,
+        message="Bad Request",
+        error="The request could not be completed.",
+        request_id=request_id,
+    )
+
+
+@app.exception_handler(DBAPIError)
+async def database_error_handler(request: Request, exc: DBAPIError):
+    request_id = get_or_create_request_id(request)
+    log_sanitized_exception(
+        logger, f"Database operation {_operation_name(request)}", request_id, exc
+    )
+    return send_api_response(
+        status_code=500,
+        message="Internal Server Error",
+        error="A database failure prevented the request from being completed.",
+        request_id=request_id,
+    )
+
+
+@app.exception_handler(Exception)
+async def unexpected_error_handler(request: Request, exc: Exception):
+    request_id = get_or_create_request_id(request)
+    log_sanitized_exception(
+        logger, f"Application operation {_operation_name(request)}", request_id, exc
+    )
+    return send_api_response(
+        status_code=500,
+        message="Internal Server Error",
+        error="An unexpected internal error occurred.",
+        request_id=request_id,
+    )
 
 
 if __name__ == "__main__":

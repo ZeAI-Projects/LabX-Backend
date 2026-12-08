@@ -1,10 +1,35 @@
+import logging
 import uuid
 from datetime import datetime, timezone
 from typing import Any
 
-from fastapi import status
+from fastapi import Request, status
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse
+
+
+def get_or_create_request_id(request: Request) -> uuid.UUID:
+    request_id = getattr(request.state, "request_id", None)
+    if not isinstance(request_id, uuid.UUID):
+        request_id = uuid.uuid4()
+        request.state.request_id = request_id
+    return request_id
+
+
+def log_sanitized_exception(
+    logger: logging.Logger,
+    operation: str,
+    request_id: str | uuid.UUID,
+    exception: BaseException,
+) -> None:
+    cause = exception.__cause__
+    logger.error(
+        "%s failed request_id=%s exception_type=%s cause_type=%s",
+        operation,
+        request_id,
+        type(exception).__name__,
+        type(cause).__name__ if cause is not None else "None",
+    )
 
 
 def is_valid_uuid(value: str) -> bool:
@@ -35,12 +60,14 @@ def send_api_response(
     message: str,
     data: Any | None = None,
     error: str | None = None,
+    request_id: str | uuid.UUID | None = None,
 ) -> JSONResponse:
     """Build a Chat API response with request metadata."""
+    response_request_id = str(request_id or uuid.uuid4())
     content: dict[str, Any] = {
         "status": status_code,
         "message": message,
-        "request_id": str(uuid.uuid4()),
+        "request_id": response_request_id,
         "timestamp": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
     }
     if error is None:

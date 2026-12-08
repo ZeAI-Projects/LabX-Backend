@@ -1,0 +1,211 @@
+import uuid
+from datetime import datetime
+from typing import Any
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from database import transactional_session
+from src.models.chat_write_schemas import (
+    ChatConversationInputMessage,
+    ChatCreateOrUpdateRequest,
+    ExistingChatRequest,
+    NewChatRequest,
+    SuggestedChatRequest,
+)
+from src.repository import chat_write_repository
+
+
+class ChatWriteValidationError(Exception):
+    """Raised when a validly parsed request conflicts with persisted Chat data."""
+
+
+class FounderResolutionError(Exception):
+    """Raised when there is not exactly one active Founder to use."""
+
+
+class ChatNotFoundError(Exception):
+    """Raised when the requested active Chat is not owned by the active Founder."""
+
+
+def _ordered_messages(
+    messages: list[ChatConversationInputMessage],
+) -> list[ChatConversationInputMessage]:
+    return sorted(messages, key=lambda message: message.order)
+
+
+def _storage_message(
+    message: ChatConversationInputMessage,
+    message_id: uuid.UUID,
+) -> dict[str, Any]:
+    stored: dict[str, Any] = {
+        "chat_conversation_uuid": str(message_id),
+        "order": message.order,
+        "role": "assistant" if message.role == "bot" else "user",
+        "content": message.chat_message,
+        "timestamp": message.timestamp.isoformat(),
+    }
+    if message.actions is not None:
+        stored["actions"] = [
+            action.model_dump(mode="json") for action in message.actions
+        ]
+    return stored
+
+
+def _new_conversation(
+    messages: list[ChatConversationInputMessage],
+) -> list[dict[str, Any]]:
+    conversation: list[dict[str, Any]] = []
+    used_ids: set[uuid.UUID] = set()
+    for message in _ordered_messages(messages):
+        message_id = uuid.uuid4()
+        while message_id in used_ids:
+            message_id = uuid.uuid4()
+        used_ids.add(message_id)
+        conversation.append(_storage_message(message, message_id))
+    return conversation
+
+
+def _persisted_message_ids(context: Any) -> dict[uuid.UUID, str]:
+    if not isinstance(context, list):
+        raise RuntimeError("Persisted Chat context is not a JSON array")
+
+    message_ids: dict[uuid.UUID, str] = {}
+    for message in context:
+        if not isinstance(message, dict):
+            raise RuntimeError("Persisted Chat context contains a malformed message")
+        raw_id = message.get("chat_conversation_uuid")
+        if not isinstance(raw_id, str):
+            raise RuntimeError("Persisted Chat message has no valid UUID")
+        try:
+            parsed_id = uuid.UUID(raw_id)
+        except ValueError as exc:
+            raise RuntimeError("Persisted Chat message has a malformed UUID") from exc
+        if parsed_id in message_ids:
+            raise RuntimeError("Persisted Chat contains duplicate message UUIDs")
+        message_ids[parsed_id] = raw_id
+    return message_ids
+
+
+def _updated_conversation(
+    messages: list[ChatConversationInputMessage],
+    persisted_context: Any,
+) -> list[dict[str, Any]]:
+    persisted_ids = _persisted_message_ids(persisted_context)
+    submitted_existing_ids: set[uuid.UUID] = set()
+    used_ids: set[uuid.UUID] = set()
+    conversation: list[dict[str, Any]] = []
+
+    for message in _ordered_messages(messages):
+        message_id = message.chat_conversation_uuid
+        if message_id is not None:
+            if message_id not in persisted_ids:
+                raise ChatWriteValidationError(
+                    "A supplied message UUID does not belong to this Chat."
+                )
+            submitted_existing_ids.add(message_id)
+            resolved_id = uuid.UUID(persisted_ids[message_id])
+        else:
+            resolved_id = uuid.uuid4()
+            while resolved_id in persisted_ids or resolved_id in used_ids:
+                resolved_id = uuid.uuid4()
+
+        if resolved_id in used_ids:
+            raise ChatWriteValidationError(
+                "Conversation message UUIDs must be unique."
+            )
+        used_ids.add(resolved_id)
+        conversation.append(_storage_message(message, resolved_id))
+
+    missing_ids = set(persisted_ids) - submitted_existing_ids
+    if missing_ids:
+        raise ChatWriteValidationError(
+            "The complete conversation must include all previously saved messages."
+        )
+    return conversation
+
+
+def _last_message_timestamp(
+    conversation: list[dict[str, Any]],
+) -> datetime:
+    return datetime.fromisoformat(conversation[-1]["timestamp"])
+
+
+async def create_or_update_chat(
+    database: AsyncSession,
+    request: ChatCreateOrUpdateRequest,
+) -> tuple[dict[str, Any], bool]:
+    async with transactional_session(database, operation="POST /api/chats"):
+        founder_ids = await chat_write_repository.get_active_founder_ids(database)
+        if len(founder_ids) != 1:
+            raise FounderResolutionError(
+                "Chat writes require exactly one active Founder."
+            )
+        founder_id = founder_ids[0]
+
+        if isinstance(request, ExistingChatRequest):
+            existing_chat = await chat_write_repository.get_owned_active_chat(
+                database=database,
+                chat_id=request.chat_uuid,
+                founder_id=founder_id,
+            )
+            if existing_chat is None:
+                raise ChatNotFoundError()
+
+            conversation = _updated_conversation(
+                request.chat_conversation,
+                existing_chat["context"],
+            )
+            chat = await chat_write_repository.update_chat(
+                database=database,
+                chat_id=request.chat_uuid,
+                founder_id=founder_id,
+                chat_name=request.chat_name,
+                context=conversation,
+                last_message_at=_last_message_timestamp(conversation),
+            )
+            return {**chat, "chat_conversation": conversation}, False
+
+        if isinstance(request, NewChatRequest):
+            chat_name = request.chat_name
+            if chat_name is None:
+                first_user_message = next(
+                    (
+                        message
+                        for message in _ordered_messages(request.chat_conversation)
+                        if message.role == "user"
+                    ),
+                    None,
+                )
+                if first_user_message is None:
+                    raise ChatWriteValidationError(
+                        "chat_name is required when the conversation has no user message."
+                    )
+                chat_name = first_user_message.chat_message
+            description = request.description
+            roadmap_uuid = request.roadmap_uuid
+        elif isinstance(request, SuggestedChatRequest):
+            chat_name = request.chat_name
+            description = request.description
+            roadmap_uuid = request.roadmap_uuid
+        else:
+            raise ChatWriteValidationError("Unsupported chat_type.")
+
+        if any(
+            message.chat_conversation_uuid is not None
+            for message in request.chat_conversation
+        ):
+            raise ChatWriteValidationError(
+                "Messages in a new Chat must not include chat_conversation_uuid."
+            )
+        conversation = _new_conversation(request.chat_conversation)
+        chat = await chat_write_repository.insert_chat(
+            database=database,
+            chat_id=uuid.uuid4(),
+            founder_id=founder_id,
+            chat_name=chat_name,
+            description=description,
+            roadmap_uuid=roadmap_uuid,
+            context=conversation,
+            last_message_at=_last_message_timestamp(conversation),
+        )
+        return {**chat, "chat_conversation": conversation}, True
