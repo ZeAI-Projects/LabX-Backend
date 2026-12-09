@@ -6,7 +6,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from database import get_session_request_id
-from src.exceptions import FounderResolutionError
+from src.exceptions import InvalidFounderSelectionError
 from src.service.chat_delete_service import delete_chat as delete_chat_service
 from src.utils.helper_utils import (
     log_sanitized_exception,
@@ -20,6 +20,7 @@ logger = logging.getLogger(__name__)
 async def delete_chat(
     database: AsyncSession,
     chat_id: uuid.UUID,
+    user_id: uuid.UUID,
 ) -> JSONResponse:
     """Handle a Chat soft-delete request."""
     request_id = get_session_request_id(database)
@@ -27,6 +28,7 @@ async def delete_chat(
         deleted_chat_id = await delete_chat_service(
             database=database,
             chat_id=chat_id,
+            user_id=user_id,
         )
         if deleted_chat_id is None:
             return send_api_response(
@@ -44,11 +46,13 @@ async def delete_chat(
             },
             request_id=request_id,
         )
-    except FounderResolutionError as exc:
-        log_sanitized_exception(
-            logger, "DELETE /api/chats/{chatId} Founder resolution", request_id, exc
+    except InvalidFounderSelectionError:
+        return send_api_response(
+            status_code=status.HTTP_404_NOT_FOUND,
+            message="Not Found",
+            error="The requested Founder was not found or is inactive.",
+            request_id=request_id,
         )
-        return send_internal_error_response(request_id)
     except Exception as exc:
         log_sanitized_exception(logger, "DELETE /api/chats/{chatId}", request_id, exc)
         return send_internal_error_response(request_id)

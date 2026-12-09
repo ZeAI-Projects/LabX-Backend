@@ -48,6 +48,7 @@ class ChatConversationInputMessage(ChatWriteModel):
 
 
 class ConversationRequest(ChatWriteModel):
+    user_id: uuid.UUID
     chat_conversation: list[ChatConversationInputMessage] = Field(min_length=1)
 
     @field_validator("chat_conversation")
@@ -74,20 +75,21 @@ class SuggestedChatRequest(ConversationRequest):
     chat_type: Literal["suggested_chat"]
     chat_name: str = Field(min_length=1)
     description: str | None = None
-    roadmap_uuid: str | None = None
+    roadmap_uuid: uuid.UUID | None = None
 
 
 class NewChatRequest(ConversationRequest):
     chat_type: Literal["new_chat"]
     chat_name: str | None = Field(default=None, min_length=1)
     description: str | None = None
-    roadmap_uuid: str | None = None
+    roadmap_uuid: uuid.UUID | None = None
 
 
 class ExistingChatRequest(ConversationRequest):
     chat_type: Literal["existing"]
     chat_uuid: uuid.UUID
     chat_name: str = Field(min_length=1)
+    roadmap_uuid: uuid.UUID | None = None
 
 
 ChatCreateOrUpdateRequest = Annotated[

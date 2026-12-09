@@ -43,7 +43,7 @@ async def insert_chat(
     founder_id: uuid.UUID,
     chat_name: str,
     description: str | None,
-    roadmap_uuid: str | None,
+    roadmap_uuid: uuid.UUID | None,
     context: list[dict[str, Any]],
     last_message_at: datetime,
 ) -> dict[str, Any]:
@@ -113,15 +113,29 @@ async def update_chat(
     chat_name: str,
     context: list[dict[str, Any]],
     last_message_at: datetime,
+    roadmap_uuid: uuid.UUID | None = None,
+    update_roadmap: bool = False,
 ) -> dict[str, Any]:
     """Replace a Chat's name and conversation, returning its public summary."""
+    roadmap_update = "roadmap_id = :roadmap_uuid," if update_roadmap else ""
+    parameters: dict[str, Any] = {
+        "chat_id": chat_id,
+        "founder_id": founder_id,
+        "chat_name": chat_name,
+        "context": json.dumps(context),
+        "last_message_at": last_message_at,
+    }
+    if update_roadmap:
+        parameters["roadmap_uuid"] = roadmap_uuid
+
     result = await database.execute(
         text(
-            """
+            f"""
             UPDATE public.chat_sessions
             SET chat_name = :chat_name,
                 context = CAST(:context AS jsonb),
                 last_message_at = :last_message_at,
+                {roadmap_update}
                 modified_at = NOW(),
                 modified_by = :founder_id
             WHERE id = :chat_id
@@ -135,13 +149,7 @@ async def update_chat(
                 created_at
             """
         ),
-        {
-            "chat_id": chat_id,
-            "founder_id": founder_id,
-            "chat_name": chat_name,
-            "context": json.dumps(context),
-            "last_message_at": last_message_at,
-        },
+        parameters,
     )
     row = result.mappings().one()
     chat = dict(row)

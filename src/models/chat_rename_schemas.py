@@ -9,6 +9,7 @@ from src.models.suggestion_schemas import ResponseMetadata
 class ChatRenameRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
+    user_id: uuid.UUID
     chat_name: StrictStr = Field(min_length=1)
 
     @field_validator("chat_name")

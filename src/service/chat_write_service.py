@@ -5,7 +5,6 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from database import transactional_session
-from src.exceptions import FounderResolutionError
 from src.models.chat_write_schemas import (
     ChatConversationInputMessage,
     ChatCreateOrUpdateRequest,
@@ -13,7 +12,8 @@ from src.models.chat_write_schemas import (
     NewChatRequest,
     SuggestedChatRequest,
 )
-from src.repository import chat_write_repository, founder_repository
+from src.repository import chat_write_repository, roadmap_repository
+from src.service import founder_service
 
 
 class ChatWriteValidationError(Exception):
@@ -139,12 +139,10 @@ async def create_or_update_chat(
 ) -> tuple[dict[str, Any], bool]:
     """Create a new Chat or replace an existing Chat conversation."""
     async with transactional_session(database, operation="POST /api/chats"):
-        founder_ids = await founder_repository.get_active_founder_ids(database)
-        if len(founder_ids) != 1:
-            raise FounderResolutionError(
-                "Chat writes require exactly one active Founder."
-            )
-        founder_id = founder_ids[0]
+        founder_id = await founder_service.validate_requested_founder_id(
+            database=database,
+            founder_id=request.user_id,
+        )
 
         if isinstance(request, ExistingChatRequest):
             existing_chat = await chat_write_repository.get_owned_active_chat(
@@ -159,6 +157,14 @@ async def create_or_update_chat(
                 request.chat_conversation,
                 existing_chat["context"],
             )
+            update_roadmap = "roadmap_uuid" in request.model_fields_set
+            roadmap_uuid = request.roadmap_uuid
+            if update_roadmap and roadmap_uuid is not None:
+                await _validate_owned_active_roadmap(
+                    database=database,
+                    roadmap_uuid=roadmap_uuid,
+                    user_id=founder_id,
+                )
             chat = await chat_write_repository.update_chat(
                 database=database,
                 chat_id=request.chat_uuid,
@@ -166,6 +172,8 @@ async def create_or_update_chat(
                 chat_name=request.chat_name,
                 context=conversation,
                 last_message_at=_last_message_timestamp(conversation),
+                roadmap_uuid=roadmap_uuid,
+                update_roadmap=update_roadmap,
             )
             return {**chat, "chat_conversation": conversation}, False
 
@@ -195,6 +203,13 @@ async def create_or_update_chat(
         else:
             raise ChatWriteValidationError("Unsupported chat_type.")
 
+        if roadmap_uuid is not None:
+            await _validate_owned_active_roadmap(
+                database=database,
+                roadmap_uuid=roadmap_uuid,
+                user_id=founder_id,
+            )
+
         if any(
             message.chat_conversation_uuid is not None
             for message in request.chat_conversation
@@ -214,3 +229,20 @@ async def create_or_update_chat(
             last_message_at=_last_message_timestamp(conversation),
         )
         return {**chat, "chat_conversation": conversation}, True
+
+
+async def _validate_owned_active_roadmap(
+    *,
+    database: AsyncSession,
+    roadmap_uuid: uuid.UUID,
+    user_id: uuid.UUID,
+) -> None:
+    if not await roadmap_repository.has_owned_active_roadmap(
+        database=database,
+        roadmap_uuid=roadmap_uuid,
+        user_id=user_id,
+    ):
+        raise ChatWriteValidationError(
+            "The requested Roadmap was not found, is inactive, or is not owned "
+            "by this Founder."
+        )

@@ -213,7 +213,7 @@ router.add_api_route(
         },
         404: {
             "model": ErrorResponse,
-            "description": "Chat not found",
+            "description": "Chat or Founder not found or inactive",
         },
         500: {
             "model": ErrorResponse,
@@ -292,7 +292,7 @@ router.add_api_route(
         },
         404: {
             "model": ErrorResponse,
-            "description": "Chat not found",
+            "description": "Chat or Founder not found or inactive",
         },
         500: {
             "model": ErrorResponse,
@@ -304,12 +304,17 @@ router.add_api_route(
 
 async def chat_delete(
     chatId: uuid.UUID,
+    user_id: uuid.UUID = Query(
+        ...,
+        description="UUID of the active Founder who owns the requested Chat.",
+    ),
     database: AsyncSession = Depends(get_db_session),
 ) -> Response:
     """Delegate the Chat soft-delete request to its controller."""
     return await delete_chat(
         database=database,
         chat_id=chatId,
+        user_id=user_id,
     )
 
 
@@ -328,7 +333,7 @@ router.add_api_route(
         },
         404: {
             "model": ErrorResponse,
-            "description": "Chat not found",
+            "description": "Chat or Founder not found or inactive",
         },
         500: {
             "model": ErrorResponse,

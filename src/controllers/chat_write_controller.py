@@ -6,7 +6,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from database import get_session_request_id
-from src.exceptions import FounderResolutionError
+from src.exceptions import InvalidFounderSelectionError
 from src.models.chat_write_schemas import ChatCreateOrUpdateRequest
 from src.service.chat_write_service import (
     ChatNotFoundError,
@@ -60,14 +60,13 @@ async def create_or_update_chat(
             error=str(exc),
             request_id=request_id,
         )
-    except FounderResolutionError as exc:
-        log_sanitized_exception(
-            logger,
-            "POST /api/chats Founder resolution",
-            request_id,
-            exc,
+    except InvalidFounderSelectionError:
+        return send_api_response(
+            status_code=status.HTTP_404_NOT_FOUND,
+            message="Not Found",
+            error="The requested Founder was not found or is inactive.",
+            request_id=request_id,
         )
-        return send_internal_error_response(request_id)
     except Exception as exc:
         log_sanitized_exception(logger, "POST /api/chats", request_id, exc)
         return send_internal_error_response(request_id)
