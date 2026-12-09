@@ -1,0 +1,92 @@
+{
+  "info": {
+    "name": "LabX Profile - Start Here (No Auth)",
+    "description": "Run requests 1, 2 and 3 in order by opening each and clicking Send. Start the backend on localhost:8080 first. Local .env must have APP_ENV=development and AUTH_ENABLED=false. The existing ER database must be configured. Request 2 saves a test name and username to the configured DEV_USER_ID. The collection uses only fields supported by the users ER. No tokens or credentials are included.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {"type": "noauth"},
+  "variable": [
+    {"key": "base_url", "value": "http://localhost:8080", "type": "string"}
+  ],
+  "item": [
+    {
+      "name": "1 - Check server is running",
+      "request": {
+        "method": "GET",
+        "auth": {"type": "noauth"},
+        "header": [{"key": "Accept", "value": "application/json"}],
+        "url": "{{base_url}}/health",
+        "description": "Click Send. Expect 200 OK and status_message: healthy. This checks the server, not the database. No request body is needed. If the connection fails, start the backend terminal first."
+      },
+      "event": [{
+        "listen": "test",
+        "script": {
+          "type": "text/javascript",
+          "exec": [
+            "pm.test('Server returned 200 OK', function () { pm.response.to.have.status(200); });",
+            "pm.test('Server is healthy', function () { pm.expect(pm.response.json().status_message).to.eql('healthy'); });"
+          ]
+        }
+      }]
+    },
+    {
+      "name": "2 - Create or update my test profile",
+      "request": {
+        "method": "PUT",
+        "auth": {"type": "noauth"},
+        "header": [{"key": "Accept", "value": "application/json"}],
+        "url": "{{base_url}}/api/v1/profiles",
+        "body": {
+          "mode": "formdata",
+          "formdata": [{
+            "key": "profile",
+            "type": "text",
+            "contentType": "application/json",
+            "value": "{\"display_name\":\"Local Tester\",\"user_name\":\"local.tester\"}"
+          }]
+        },
+        "description": "Click Send. Expect 200 OK with the saved name and username. The multipart body is already correct: do not switch it to raw JSON or manually set Content-Type. This creates or updates the configured development user's record. A 409 can mean local.tester belongs to a different user; select a unique user_name in the profile value. A 500 means the backend/database needs investigation."
+      },
+      "event": [{
+        "listen": "test",
+        "script": {
+          "type": "text/javascript",
+          "exec": [
+            "pm.test('Profile saved with 200 OK', function () { pm.response.to.have.status(200); });",
+            "pm.test('Saved fields match the request', function () {",
+            "  var sent = JSON.parse(pm.request.body.formdata.get('profile'));",
+            "  var saved = pm.response.json().data.profile.profile_details;",
+            "  pm.expect(saved.display_name).to.eql(sent.display_name);",
+            "  pm.expect(saved.user_name).to.eql(sent.user_name);",
+            "});"
+          ]
+        }
+      }]
+    },
+    {
+      "name": "3 - Read my saved profile",
+      "request": {
+        "method": "GET",
+        "auth": {"type": "noauth"},
+        "header": [{"key": "Accept", "value": "application/json"}],
+        "url": "{{base_url}}/api/v1/profiles",
+        "description": "Run request 2 first, then click Send here. Expect 200 OK. Expand data -> profile -> profile_details and check that display_name and user_name match what you saved. A 404 means the configured user's profile has not been created yet. No request body is needed."
+      },
+      "event": [{
+        "listen": "test",
+        "script": {
+          "type": "text/javascript",
+          "exec": [
+            "pm.test('Profile loaded with 200 OK', function () { pm.response.to.have.status(200); });",
+            "pm.test('Response contains my profile', function () {",
+            "  var profile = pm.response.json().data.profile;",
+            "  pm.expect(profile.profile_type).to.eql('current_user');",
+            "  pm.expect(profile.profile_details.display_name).to.be.a('string');",
+            "  pm.expect(profile.profile_details.user_name).to.be.a('string');",
+            "});"
+          ]
+        }
+      }]
+    }
+  ]
+}

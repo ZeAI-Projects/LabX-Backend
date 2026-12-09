@@ -11,7 +11,10 @@ from config import get_settings
 def session_factory() -> async_sessionmaker[AsyncSession]:
     # SQLAlchemy uses the project DATABASE_URL from the server environment only.
     # No public client or browser should receive this credential.
-    engine = create_async_engine(get_settings().database_url, pool_pre_ping=True)
+    database_url = get_settings().database_url
+    if not database_url:
+        raise RuntimeError("Configure DATABASE_URL or the DB_* environment variables")
+    engine = create_async_engine(database_url, pool_pre_ping=True, hide_parameters=True)
     return async_sessionmaker(engine, expire_on_commit=False)
 
 

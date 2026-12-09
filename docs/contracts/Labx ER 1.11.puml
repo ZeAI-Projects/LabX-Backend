@@ -1,0 +1,785 @@
+  @startuml LabX_Final_Simplified_ER
+
+  title LabX - ER V1.9
+
+  hide methods
+  hide stereotypes
+  left to right direction
+  skinparam linetype ortho
+  skinparam nodesep 55
+  skinparam ranksep 70
+  skinparam shadowing false
+  skinparam packageStyle rectangle
+
+  ' =========================================================
+  ' 01 - ACCOUNTS AND MASTER DATA
+  ' =========================================================
+
+  package "01 - ACCOUNTS AND MASTER DATA" {
+    entity admins {
+      id : UUID <<PK>> NOT NULL
+      --
+      name : VARCHAR(200) NOT NULL
+      email : VARCHAR(255) UNIQUE NOT NULL
+      admin_role : ENUM('SUPER_ADMIN','ADMIN','VALIDATOR','MODERATOR') NOT NULL
+      --
+      is_active : BOOLEAN DEFAULT TRUE NOT NULL
+      created_at : TIMESTAMP NOT NULL
+      created_by : UUID NULL
+      modified_at : TIMESTAMP NULL
+      modified_by : UUID NULL
+    }
+    entity users {
+      id : UUID <<PK>> NOT NULL
+      --
+      admin_id : UUID <<FK>> NULL
+      name : VARCHAR(200) NOT NULL
+      username : VARCHAR(100) UNIQUE NOT NULL
+      email : VARCHAR(255) UNIQUE NOT NULL
+      role : ENUM('FOUNDER','MENTOR','INVESTOR') DEFAULT 'FOUNDER' NOT NULL
+      avatar_url : VARCHAR(500) NULL
+      verification_status : ENUM('PENDING','APPROVED','REJECTED') NULL
+      verified_at : TIMESTAMP NULL
+      has_founder_passport : BOOLEAN DEFAULT FALSE NOT NULL
+      labx_points : INT DEFAULT 0 NOT NULL CHECK (labx_points >= 0)
+      assessment_completed : BOOLEAN DEFAULT FALSE NOT NULL
+      --
+      is_active : BOOLEAN DEFAULT TRUE NOT NULL
+      created_at : TIMESTAMP NOT NULL
+      created_by : UUID NULL
+      modified_at : TIMESTAMP NULL
+      modified_by : UUID NULL
+    }
+    entity domains {
+      id : UUID <<PK>> NOT NULL
+      --
+      domain_name : VARCHAR(120) UNIQUE NOT NULL
+      description : TEXT NULL
+      icon_url : VARCHAR(500) NULL
+      display_order : SMALLINT NOT NULL CHECK (display_order > 0)
+      --
+      is_active : BOOLEAN DEFAULT TRUE NOT NULL
+      created_at : TIMESTAMP NOT NULL
+      created_by : UUID NULL
+      modified_at : TIMESTAMP NULL
+      modified_by : UUID NULL
+    }
+    entity member_types {
+      id : UUID <<PK>> NOT NULL
+      --
+      member_type_name : VARCHAR(100) UNIQUE NOT NULL
+      --
+      is_active : BOOLEAN DEFAULT TRUE NOT NULL
+      created_at : TIMESTAMP NOT NULL
+      created_by : UUID NULL
+      modified_at : TIMESTAMP NULL
+      modified_by : UUID NULL
+    }
+  }
+
+  ' =========================================================
+  ' 02 - GUILDS AND MEMBERSHIP
+  ' =========================================================
+
+  package "02 - GUILDS AND MEMBERSHIP" {
+    entity guilds {
+      id : UUID <<PK>> NOT NULL
+      --
+      domain_id : UUID <<FK>> NOT NULL
+      guild_name : VARCHAR(150) NOT NULL
+      guild_tag : VARCHAR(5) UNIQUE NOT NULL
+      description : TEXT NULL
+      visibility : ENUM('PUBLIC','PRIVATE') DEFAULT 'PUBLIC' NOT NULL
+      --
+      is_active : BOOLEAN DEFAULT TRUE NOT NULL
+      created_at : TIMESTAMP NOT NULL
+      created_by : UUID NULL
+      modified_at : TIMESTAMP NULL
+      modified_by : UUID NULL
+    }
+    entity guild_users {
+      id : UUID <<PK>> NOT NULL
+      --
+      guild_id : UUID <<FK>> NOT NULL
+      user_id : UUID <<FK>> NOT NULL
+      guild_role : ENUM('OWNER','MODERATOR','MEMBER') DEFAULT 'MEMBER' NOT NULL
+      membership_status : ENUM('APPROVED','REJECTED','PENDING') DEFAULT 'APPROVED' NOT NULL
+      is_removed : BOOLEAN DEFAULT FALSE NOT NULL
+      UNIQUE (guild_id, user_id)
+      --
+      is_active : BOOLEAN DEFAULT TRUE NOT NULL
+      created_at : TIMESTAMP NOT NULL
+      created_by : UUID NULL
+      modified_at : TIMESTAMP NULL
+      modified_by : UUID NULL
+    }
+    entity guild_messages {
+      id : UUID <<PK>> NOT NULL
+      --
+      guild_id : UUID <<FK>> NOT NULL
+      context : JSONB NOT NULL
+      --
+      is_active : BOOLEAN DEFAULT TRUE NOT NULL
+      created_at : TIMESTAMP NOT NULL
+      created_by : UUID NULL
+      modified_at : TIMESTAMP NULL
+      modified_by : UUID NULL
+    }
+  }
+
+  ' =========================================================
+  ' 03 - ROADMAPS AND MISSION WORKFLOW
+  ' =========================================================
+
+  package "03 - ROADMAPS AND MISSION WORKFLOW" {
+    entity stages {
+      id : UUID <<PK>> NOT NULL
+      --
+      stage_name : VARCHAR(100) UNIQUE NOT NULL
+      stage_description : TEXT NULL
+      stage_order : SMALLINT UNIQUE NOT NULL CHECK (stage_order > 0)
+      --
+      is_active : BOOLEAN DEFAULT TRUE NOT NULL
+      created_at : TIMESTAMP NOT NULL
+      created_by : UUID NULL
+      modified_at : TIMESTAMP NULL
+      modified_by : UUID NULL
+    }
+    entity levels {
+      id : UUID <<PK>> NOT NULL
+      --
+      stage_id : UUID <<FK>> NOT NULL
+      level_name : VARCHAR(120) NOT NULL
+      level_description : TEXT NULL
+      level_order : SMALLINT NOT NULL CHECK (level_order > 0)
+      UNIQUE (stage_id, level_order)
+      --
+      is_active : BOOLEAN DEFAULT TRUE NOT NULL
+      created_at : TIMESTAMP NOT NULL
+      created_by : UUID NULL
+      modified_at : TIMESTAMP NULL
+      modified_by : UUID NULL
+    }
+    entity roadmaps {
+      id : UUID <<PK>> NOT NULL
+      --
+      user_id : UUID <<FK>> NOT NULL
+      domain_id : UUID <<FK>> NOT NULL
+      roadmap_name : VARCHAR(200) NOT NULL
+      roadmap_description : TEXT NULL
+      roadmap_type : VARCHAR(20) DEFAULT 'BUSINESS' NOT NULL CHECK (roadmap_type IN ('BUSINESS','TECHNICAL'))
+      --
+      is_active : BOOLEAN DEFAULT TRUE NOT NULL
+      created_at : TIMESTAMP NOT NULL
+      created_by : UUID NULL
+      modified_at : TIMESTAMP NULL
+      modified_by : UUID NULL
+    }
+    entity roadmap_members {
+      id : UUID <<PK>> NOT NULL
+      --
+      roadmap_id : UUID <<FK>> NOT NULL
+      user_id : UUID <<FK>> NOT NULL
+      member_type_id : UUID <<FK>> NOT NULL
+      UNIQUE (roadmap_id, user_id)
+      UNIQUE (id, roadmap_id)
+      --
+      is_active : BOOLEAN DEFAULT TRUE NOT NULL
+      created_at : TIMESTAMP NOT NULL
+      created_by : UUID NULL
+      modified_at : TIMESTAMP NULL
+      modified_by : UUID NULL
+    }
+    entity missions {
+      id : UUID <<PK>> NOT NULL
+      --
+      level_id : UUID <<FK>> NOT NULL
+      domain_id : UUID <<FK>> NOT NULL
+      submission_assessment_id : UUID <<FK>> NULL
+      mission_title : VARCHAR(255) NOT NULL
+      mission_description : TEXT NULL
+      instructions : TEXT NULL
+      expected_deliverable : TEXT NULL
+      difficulty : VARCHAR(50) NOT NULL
+      mission_type : ENUM('CORE','SIDE') DEFAULT 'CORE' NOT NULL
+      submission_type : VARCHAR(30) NULL
+      max_attempts : SMALLINT DEFAULT 3 NOT NULL CHECK (max_attempts > 0)
+      allocated_labx_point : INT DEFAULT 0 NOT NULL CHECK (allocated_labx_point >= 0)
+      ai_generation_context : JSONB NULL
+      due_date : TIMESTAMP NULL
+      mission_order : INT NOT NULL CHECK (mission_order > 0)
+      resource_links : JSONB NULL
+      attachment : JSONB NULL
+      ai_generated : BOOLEAN DEFAULT FALSE NOT NULL
+      is_archived : BOOLEAN DEFAULT FALSE NOT NULL
+      is_seed_data : BOOLEAN DEFAULT FALSE NOT NULL
+      --
+      is_active : BOOLEAN DEFAULT TRUE NOT NULL
+      created_at : TIMESTAMP NOT NULL
+      created_by : UUID NULL
+      modified_at : TIMESTAMP NULL
+      modified_by : UUID NULL
+    }
+    entity roadmap_details {
+      id : UUID <<PK>> NOT NULL
+      --
+      user_id : UUID <<FK>> NOT NULL
+      roadmap_id : UUID <<FK>> NOT NULL
+      mission_id : UUID <<FK>> NOT NULL
+      attempt_count : SMALLINT DEFAULT 0 NOT NULL CHECK (attempt_count >= 0)
+      UNIQUE (roadmap_id, mission_id)
+      UNIQUE (id, roadmap_id)
+      --
+      is_active : BOOLEAN DEFAULT TRUE NOT NULL
+      created_at : TIMESTAMP NOT NULL
+      created_by : UUID NULL
+      modified_at : TIMESTAMP NULL
+      modified_by : UUID NULL
+    }
+    entity missions_percentage_splits {
+      id : UUID <<PK>> NOT NULL
+      --
+      roadmap_id : UUID <<FK>> NOT NULL
+      mission_id : UUID <<FK>> NOT NULL
+      member_type_id : UUID <<FK>> NOT NULL
+      percentage : NUMERIC(5,2) NULL CHECK (percentage >= 0 AND percentage <= 100)
+      UNIQUE (roadmap_id, mission_id, member_type_id)
+      --
+      is_active : BOOLEAN DEFAULT TRUE NOT NULL
+      created_at : TIMESTAMP NOT NULL
+      created_by : UUID NULL
+      modified_at : TIMESTAMP NULL
+      modified_by : UUID NULL
+    }
+    entity level_progress {
+      id : UUID <<PK>> NOT NULL
+      --
+      roadmap_id : UUID <<FK>> NOT NULL
+      level_id : UUID <<FK>> NOT NULL
+      progress_status : ENUM('LOCKED','IN_PROGRESS','COMPLETED') DEFAULT 'LOCKED' NOT NULL
+      started_at : TIMESTAMP NULL
+      completed_at : TIMESTAMP NULL
+      UNIQUE (roadmap_id, level_id)
+      --
+      is_active : BOOLEAN DEFAULT TRUE NOT NULL
+      created_at : TIMESTAMP NOT NULL
+      created_by : UUID NULL
+      modified_at : TIMESTAMP NULL
+      modified_by : UUID NULL
+    }
+    entity mission_submissions {
+      id : UUID <<PK>> NOT NULL
+      --
+      roadmap_id : UUID <<FK>> NOT NULL
+      mission_id : UUID <<FK>> NOT NULL
+      user_id : UUID <<FK>> NOT NULL
+      submission_text : TEXT NULL
+      submission_link_url : VARCHAR(500) NULL
+      document_urls : TEXT[] NULL
+      ai_confidence_score : NUMERIC(5,2) NULL CHECK (ai_confidence_score BETWEEN 0 AND 100)
+      ai_assessment_status : ENUM('PENDING','APPROVED','REJECTED') NULL
+      ai_assessed_at : TIMESTAMP NULL
+      ai_feedback : TEXT NULL
+      submitted_at : TIMESTAMP NULL
+      UNIQUE (roadmap_id, mission_id)
+      --
+      is_active : BOOLEAN DEFAULT TRUE NOT NULL
+      created_at : TIMESTAMP NOT NULL
+      created_by : UUID NULL
+      modified_at : TIMESTAMP NULL
+      modified_by : UUID NULL
+    }
+    entity rubrics {
+      id : UUID <<PK>> NOT NULL
+      --
+      domain_id : UUID <<FK>> NOT NULL
+      rubric_name : VARCHAR(150) NOT NULL
+      description : TEXT NULL
+      UNIQUE (domain_id)
+      --
+      is_active : BOOLEAN DEFAULT TRUE NOT NULL
+      created_at : TIMESTAMP NOT NULL
+      created_by : UUID NULL
+      modified_at : TIMESTAMP NULL
+      modified_by : UUID NULL
+    }
+
+  entity rubric_matrix {
+      id : UUID <<PK>> NOT NULL
+      --
+      rubric_id : UUID <<FK>> NOT NULL
+      criterion_name : VARCHAR(150) NOT NULL
+      criterion_description : TEXT NULL
+      max_score : NUMERIC(5,2) DEFAULT 100 NOT NULL
+      weight_percentage : NUMERIC(5,2) NOT NULL
+      CHECK (max_score = 100)
+      CHECK (weight_percentage BETWEEN 0 AND 100)
+      --
+      is_active : BOOLEAN DEFAULT TRUE NOT NULL
+      created_at : TIMESTAMP NOT NULL
+      created_by : UUID NULL
+      modified_at : TIMESTAMP NULL
+      modified_by : UUID NULL
+  }
+
+    entity thresholds {
+      id : UUID <<PK>> NOT NULL
+      --
+      mission_id : UUID <<FK>> NULL
+      process_name : VARCHAR(100) NOT NULL
+      source_table_name : VARCHAR(100) NULL
+      source_record_id : UUID NULL
+      threshold_type : VARCHAR(50) NOT NULL
+      threshold_value : NUMERIC(10,2) NOT NULL
+      CHECK (mission_id IS NOT NULL OR source_record_id IS NOT NULL)
+      UNIQUE INDEX (process_name, mission_id, threshold_type) WHERE mission_id IS NOT NULL AND is_active=TRUE
+      UNIQUE INDEX (process_name, source_table_name, source_record_id, threshold_type) WHERE mission_id IS NULL AND is_active=TRUE
+      --
+      is_active : BOOLEAN DEFAULT TRUE NOT NULL
+      created_at : TIMESTAMP NOT NULL
+      created_by : UUID NULL
+      modified_at : TIMESTAMP NULL
+      modified_by : UUID NULL
+    }
+
+
+  entity mission_assignments {
+      id : UUID <<PK>> NOT NULL
+      --
+      roadmap_id : UUID <<FK>> NOT NULL
+      roadmap_detail_id : UUID <<FK>> NOT NULL
+      roadmap_member_id : UUID <<FK>> NOT NULL
+      assigned_by_user_id : UUID <<FK>> NOT NULL
+
+      UNIQUE (roadmap_detail_id, roadmap_member_id)
+
+      FOREIGN KEY (roadmap_detail_id, roadmap_id) REFERENCES roadmap_details(id, roadmap_id)
+      FOREIGN KEY (roadmap_member_id, roadmap_id) REFERENCES roadmap_members(id, roadmap_id)
+      --
+      is_active : BOOLEAN DEFAULT TRUE NOT NULL
+      created_at : TIMESTAMP NOT NULL
+      created_by : UUID NULL
+      modified_at : TIMESTAMP NULL
+      modified_by : UUID NULL
+  }
+
+    entity mission_member_saves {
+      id : UUID <<PK>> NOT NULL
+      --
+      mission_assignment_id : UUID <<FK>> NOT NULL
+      submission_text : TEXT NULL
+      submission_link_url : VARCHAR(500) NULL
+      document_urls : TEXT[] NULL
+      saved_at : TIMESTAMP NOT NULL
+      UNIQUE (mission_assignment_id)
+      --
+      is_active : BOOLEAN DEFAULT TRUE NOT NULL
+      created_at : TIMESTAMP NOT NULL
+      created_by : UUID NULL
+      modified_at : TIMESTAMP NULL
+      modified_by : UUID NULL
+    }
+    entity percentage_member_split {
+      id : UUID <<PK>> NOT NULL
+      --
+      roadmap_id : UUID <<FK>> NOT NULL
+      mission_id : UUID <<FK>> NOT NULL
+      user_id : UUID <<FK>> NOT NULL
+      member_type_id : UUID <<FK>> NOT NULL
+      percentage : NUMERIC(5,2) NOT NULL CHECK (percentage >= 0 AND percentage <= 100)
+      UNIQUE (roadmap_id, mission_id, user_id, member_type_id)
+      --
+      is_active : BOOLEAN DEFAULT TRUE NOT NULL
+      created_at : TIMESTAMP NOT NULL
+      created_by : UUID NULL
+      modified_at : TIMESTAMP NULL
+      modified_by : UUID NULL
+    }
+  }
+
+  ' =========================================================
+  ' 04 - ASSESSMENTS AND FOUNDER PASSPORT
+  ' =========================================================
+
+  package "04 - ASSESSMENTS AND FOUNDER PASSPORT" {
+    entity assessments {
+      id : UUID <<PK>> NOT NULL
+      --
+      name : VARCHAR(150) NOT NULL
+      description : TEXT NULL
+      question : TEXT NOT NULL
+      selection_type : ENUM('SINGLE','MULTIPLE') NOT NULL
+      --
+      is_active : BOOLEAN DEFAULT TRUE NOT NULL
+      created_at : TIMESTAMP NOT NULL
+      created_by : UUID NULL
+      modified_at : TIMESTAMP NULL
+      modified_by : UUID NULL
+    }
+    entity assessment_options {
+      id : UUID <<PK>> NOT NULL
+      --
+      assessment_id : UUID <<FK>> NOT NULL
+      option_name : VARCHAR(200) NOT NULL
+      --
+      is_active : BOOLEAN DEFAULT TRUE NOT NULL
+      created_at : TIMESTAMP NOT NULL
+      created_by : UUID NULL
+      modified_at : TIMESTAMP NULL
+      modified_by : UUID NULL
+    }
+    entity founder_assessments {
+      id : UUID <<PK>> NOT NULL
+      --
+      assessment_id : UUID <<FK>> NOT NULL
+      assessment_option_id : UUID <<FK>> NULL
+      user_id : UUID <<FK>> NOT NULL
+      ai_result : JSONB NULL
+      assessment_status : ENUM('DRAFT','COMPLETED','SKIPPED') DEFAULT 'DRAFT' NOT NULL
+      UNIQUE (user_id, assessment_id, assessment_option_id)
+      --
+      is_active : BOOLEAN DEFAULT TRUE NOT NULL
+      created_at : TIMESTAMP NOT NULL
+      created_by : UUID NULL
+      modified_at : TIMESTAMP NULL
+      modified_by : UUID NULL
+    }
+    entity founder_passports {
+      id : UUID <<PK>> NOT NULL
+      --
+      user_id : UUID <<FK>> NOT NULL
+      admin_id : UUID <<FK>> NULL
+      application_number : SMALLINT DEFAULT 1 NOT NULL CHECK (application_number > 0)
+      application_details : JSONB DEFAULT '{}' NOT NULL
+      document_urls : TEXT[] NULL
+      application_status : ENUM('DRAFT','PENDING','APPROVED','REJECTED','REVOKED') DEFAULT 'DRAFT' NOT NULL
+      review_feedback : TEXT NULL
+      interview_at : TIMESTAMP NULL
+      interview_held_at : TIMESTAMP NULL
+      interview_status : VARCHAR(25) NULL
+      issued_at : TIMESTAMP NULL
+      is_issued : BOOLEAN DEFAULT FALSE NOT NULL
+      UNIQUE (user_id, application_number)
+      UNIQUE INDEX (user_id) WHERE application_status='APPROVED' AND is_active=TRUE
+      --
+      is_active : BOOLEAN DEFAULT TRUE NOT NULL
+      created_at : TIMESTAMP NOT NULL
+      created_by : UUID NULL
+      modified_at : TIMESTAMP NULL
+      modified_by : UUID NULL
+    }
+  }
+
+  ' =========================================================
+  ' 05 - ACHIEVEMENTS AND NOTIFICATIONS
+  ' =========================================================
+
+  package "05 - ACHIEVEMENTS AND NOTIFICATIONS" {
+    entity achievements {
+      id : UUID <<PK>> NOT NULL
+      --
+      achievement_name : VARCHAR(150) UNIQUE NOT NULL
+      description : TEXT NULL
+      badge_icon_url : VARCHAR(500) NULL
+      criteria : JSONB DEFAULT '{}' NOT NULL
+      reward_points : INT DEFAULT 0 NOT NULL CHECK (reward_points >= 0)
+      --
+      is_active : BOOLEAN DEFAULT TRUE NOT NULL
+      created_at : TIMESTAMP NOT NULL
+      created_by : UUID NULL
+      modified_at : TIMESTAMP NULL
+      modified_by : UUID NULL
+    }
+    entity user_achievements {
+      id : UUID <<PK>> NOT NULL
+      --
+      user_id : UUID <<FK>> NOT NULL
+      achievement_id : UUID <<FK>> NOT NULL
+      awarded_at : TIMESTAMP NOT NULL
+      UNIQUE (user_id, achievement_id)
+      --
+      is_active : BOOLEAN DEFAULT TRUE NOT NULL
+      created_at : TIMESTAMP NOT NULL
+      created_by : UUID NULL
+      modified_at : TIMESTAMP NULL
+      modified_by : UUID NULL
+    }
+    entity notification_types {
+      id : UUID <<PK>> NOT NULL
+      --
+      notification_type_name : VARCHAR(100) UNIQUE NOT NULL
+      --
+      is_active : BOOLEAN DEFAULT TRUE NOT NULL
+      created_at : TIMESTAMP NOT NULL
+      created_by : UUID NULL
+      modified_at : TIMESTAMP NULL
+      modified_by : UUID NULL
+    }
+    entity notifications {
+      id : UUID <<PK>> NOT NULL
+      --
+      user_id : UUID <<FK>> NOT NULL
+      notification_type_id : UUID <<FK>> NOT NULL
+      title : VARCHAR(200) NOT NULL
+      message : TEXT NULL
+      source_table_name : VARCHAR(100) NULL
+      source_record_id : UUID NULL
+      is_read : BOOLEAN DEFAULT FALSE NOT NULL
+      read_at : TIMESTAMP NULL
+      meta_data : JSONB NULL
+      --
+      is_active : BOOLEAN DEFAULT TRUE NOT NULL
+      created_at : TIMESTAMP NOT NULL
+      created_by : UUID NULL
+      modified_at : TIMESTAMP NULL
+      modified_by : UUID NULL
+    }
+  }
+
+  ' =========================================================
+  ' 06 - EVENTS AND REGISTRATIONS
+  ' =========================================================
+
+  package "06 - EVENTS AND REGISTRATIONS" {
+    entity events {
+      id : UUID <<PK>> NOT NULL
+      --
+      domain_id : UUID <<FK>> NULL
+      guild_id : UUID <<FK>> NULL
+      event_organizer_id : UUID <<FK>> NULL
+      event_title : VARCHAR(255) NOT NULL
+      description : TEXT NULL
+      event_category : VARCHAR(60) NOT NULL
+      starts_at : TIMESTAMP NULL
+      ends_at : TIMESTAMP NULL
+      event_date : DATE NOT NULL
+      event_time : TIME NOT NULL
+      registration_deadline : TIMESTAMP NULL
+      venue : TEXT NULL
+      event_link_url : VARCHAR(500) NULL
+      capacity : INT NULL CHECK (capacity > 0)
+      event_status : VARCHAR(20) DEFAULT 'DRAFT' NOT NULL
+      --
+      is_active : BOOLEAN DEFAULT TRUE NOT NULL
+      created_at : TIMESTAMP NOT NULL
+      created_by : UUID NULL
+      modified_at : TIMESTAMP NULL
+      modified_by : UUID NULL
+    }
+    entity event_organizers {
+      id : UUID <<PK>> NOT NULL
+      --
+      event_id : UUID <<FK>> NOT NULL
+      user_id : UUID <<FK>> NOT NULL
+      speaker_names : TEXT[] NULL
+      --
+      is_active : BOOLEAN DEFAULT TRUE NOT NULL
+      created_at : TIMESTAMP NOT NULL
+      created_by : UUID NULL
+      modified_at : TIMESTAMP NULL
+      modified_by : UUID NULL
+    }
+    entity event_registrations {
+      id : UUID <<PK>> NOT NULL
+      --
+      guild_id : UUID <<FK>> NOT NULL
+      event_id : UUID <<FK>> NOT NULL
+      user_id : UUID <<FK>> NOT NULL
+      registration_status : ENUM('NOT_REGISTERED','REGISTERED') DEFAULT 'NOT_REGISTERED' NOT NULL
+      UNIQUE (event_id, user_id)
+      --
+      is_active : BOOLEAN DEFAULT TRUE NOT NULL
+      created_at : TIMESTAMP NOT NULL
+      created_by : UUID NULL
+      modified_at : TIMESTAMP NULL
+      modified_by : UUID NULL
+    }
+  }
+
+  ' =========================================================
+  ' 07 - AI CONFIGURATION AND LOGGING
+  ' =========================================================
+
+  package "07 - AI CONFIGURATION AND LOGGING" {
+    entity system_prompts {
+      id : UUID <<PK>> NOT NULL
+      --
+      prompt_name : VARCHAR(150) UNIQUE NOT NULL
+      prompt_description : TEXT NULL
+      system_prompt : TEXT NOT NULL
+      --
+      is_active : BOOLEAN DEFAULT TRUE NOT NULL
+      created_at : TIMESTAMP NOT NULL
+      created_by : UUID NULL
+      modified_at : TIMESTAMP NULL
+      modified_by : UUID NULL
+    }
+    entity ai_usage_tracker {
+      id : UUID <<PK>> NOT NULL
+      --
+      user_id : UUID <<FK>> NOT NULL
+      system_prompt_id : UUID <<FK>> NULL
+      request_id : VARCHAR(200) UNIQUE NOT NULL
+      source_table_name : VARCHAR(100) NOT NULL
+      source_record_id : UUID NOT NULL
+      ai_provider : VARCHAR(80) NOT NULL
+      model_name : VARCHAR(150) NOT NULL
+      input_tokens : INT NULL CHECK (input_tokens >= 0)
+      output_tokens : INT NULL CHECK (output_tokens >= 0)
+      total_tokens : INT NULL CHECK (total_tokens >= 0)
+      input_payload : JSONB NULL
+      output_payload : JSONB NULL
+      request_status : ENUM('PENDING','COMPLETED','FAILED') DEFAULT 'PENDING' NOT NULL
+      requested_at : TIMESTAMP NOT NULL
+      completed_at : TIMESTAMP NULL
+      --
+      is_active : BOOLEAN DEFAULT TRUE NOT NULL
+      created_at : TIMESTAMP NOT NULL
+      created_by : UUID NULL
+      modified_at : TIMESTAMP NULL
+      modified_by : UUID NULL
+    }
+    entity error_logs {
+      id : UUID <<PK>> NOT NULL
+      --
+      error_name : VARCHAR(200) NOT NULL
+      error_message : TEXT NOT NULL
+      error_description : TEXT NULL
+      --
+      is_active : BOOLEAN DEFAULT TRUE NOT NULL
+      created_at : TIMESTAMP NOT NULL
+      created_by : UUID NULL
+      modified_at : TIMESTAMP NULL
+      modified_by : UUID NULL
+    }
+  }
+
+  ' =========================================================
+  ' 08 - CHATBOT
+  ' =========================================================
+
+  package "08 - CHATBOT" {
+
+  entity chat_sessions {
+      id : UUID <<PK>> NOT NULL
+      --
+      user_id : UUID <<FK>> NOT NULL
+      chat_name : VARCHAR(200) NOT NULL
+      chat_description : TEXT NULL
+      context : JSONB DEFAULT '[]' NOT NULL
+      roadmap_id: UUID <<FK>> NULL
+      last_message_at : TIMESTAMP NULL
+      --
+      is_active : BOOLEAN DEFAULT TRUE NOT NULL
+      created_at : TIMESTAMP NOT NULL
+      created_by : UUID NULL
+      modified_at : TIMESTAMP NULL
+      modified_by : UUID NULL
+  }
+
+  }
+
+' =========================================================
+' 09 - CHAT SUGGESTIONS
+' =========================================================
+
+package "09 - CHAT SUGGESTIONS" {
+
+    entity chat_suggestions {
+        id : UUID <<PK>> NOT NULL
+        --
+        chat_name : VARCHAR(200) NOT NULL
+        description : TEXT NULL
+        --
+        is_active : BOOLEAN DEFAULT TRUE NOT NULL
+        created_at : TIMESTAMP NOT NULL
+        created_by : UUID NULL
+        modified_at : TIMESTAMP NULL
+        modified_by : UUID NULL
+    }
+
+}
+
+  ' =========================================================
+  ' RELATIONSHIPS
+  ' =========================================================
+
+  ' Accounts and community
+  admins |o--o{ users : "optional verifier"
+  domains ||--o{ guilds : "categorizes"
+  guilds ||--o{ guild_users : "has members"
+  users ||--o{ guild_users : "joins"
+
+  ' Roadmaps and levels
+  stages ||--o{ levels : "has levels"
+  levels ||--o{ missions : "contains missions"
+  domains ||--o{ missions : "domain missions"
+  users ||--o{ roadmaps : "founder owns"
+  users ||--o{ roadmap_details : "associated user"
+  domains ||--o{ roadmaps : "in domain"
+  roadmaps ||--o{ roadmap_details : "contains"
+  roadmaps ||--o{ roadmap_members : "has members"
+  users ||--o{ roadmap_members : "joins roadmap"
+  member_types ||--o{ roadmap_members : "assigned member type"
+  missions ||--o{ roadmap_details : "roadmap missions"
+  roadmaps ||--o{ missions_percentage_splits : "roadmap allocation"
+  missions ||--o{ missions_percentage_splits : "allocations"
+  member_types ||--o{ missions_percentage_splits : "split role"
+  roadmap_details ||--o{ mission_assignments : "assigned for mission"
+  roadmap_members ||--o{ mission_assignments : "assigned member"
+  roadmaps ||--o{ mission_assignments : "roadmap assignments"
+  users ||--o{ mission_assignments : "assigned by founder"
+  mission_assignments ||--o| mission_member_saves : "saves work"
+  roadmaps ||--o{ percentage_member_split : "member allocations"
+  missions ||--o{ percentage_member_split : "mission allocations"
+  users ||--o{ percentage_member_split : "member share"
+  member_types ||--o{ percentage_member_split : "role share"
+  assessments |o--o{ missions : "source assessment"
+  roadmaps ||--o{ level_progress : "tracks"
+  levels ||--o{ level_progress : "progress of"
+
+  ' Assessment and work submission
+  assessments ||--o{ assessment_options : "has options"
+  assessments ||--o{ founder_assessments : "has answers"
+  assessment_options |o--o{ founder_assessments : "selected option"
+  users ||--o{ founder_assessments : "answers"
+  roadmaps ||--o{ mission_submissions : "has submissions"
+  missions ||--o{ mission_submissions : "receives"
+  missions |o--o{ thresholds : "thresholds"
+  users ||--o{ mission_submissions : "submits"
+
+  ' Founder Passport
+  users ||--o{ founder_passports : "applies"
+  admins |o--o{ founder_passports : "reviews"
+
+  ' LabX Points and achievements
+  users ||--o{ user_achievements : "earns"
+  achievements ||--o{ user_achievements : "badge"
+
+  ' Guild messages
+  guilds ||--o{ guild_messages : "has messages"
+
+  ' Rubrics and Matrix - Domain Specific
+  domains ||--o| rubrics : "domain rubric"
+  rubrics ||--o{ rubric_matrix : "evaluation criteria"
+
+  ' Notifications and events
+  users ||--o{ notifications : "receives"
+  domains |o--o{ events : "domain"
+  event_organizers |o--o| events : "main organizer"
+  events ||--o{ event_organizers : "has organizers"
+  users ||--o{ event_organizers : "organizer user"
+  events ||--o{ event_registrations : "registrations"
+  users ||--o{ event_registrations : "attends"
+  notification_types ||--o{ notifications : "defines type"
+  guilds ||--o{ event_registrations : "guild registrations"
+  guilds |o--o{ events : "hosts events"
+
+  ' AI service, errors and chatbot
+  users ||--o{ ai_usage_tracker : "initiates AI request"
+  system_prompts |o--o{ ai_usage_tracker : "prompt used"
+  users ||--o{ chat_sessions : "has conversations"
+
+
+
+  @enduml

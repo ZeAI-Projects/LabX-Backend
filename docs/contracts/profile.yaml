@@ -1,0 +1,1350 @@
+openapi: 3.0.3
+info:
+  title: LabX Profile & Founder Passport APIs
+  description: OpenAPI contract for consolidated LabX Profile and Founder Passport read/update operations and first-time
+    Passport application submission. GET and PUT /profiles return profile and Passport as separate objects (data.profile,
+    data.founder_passport) with profile_type current_user or external_user; drafts are saved with PUT and only POST
+    /founder-passport submits. Examples are illustrative preview data, not live backend data. JSON fields use snake_case.
+  version: 1.0.0
+servers:
+- url: http://localhost:8000/api/v1
+  description: Local Development Server
+tags:
+- name: Profile
+  description: Consolidated Profile and Founder Passport read/update operations.
+- name: Founder Passport
+  description: First-time Founder Passport application submission only; draft writes use PUT /profiles.
+paths:
+  /profiles:
+    get:
+      tags:
+      - Profile
+      summary: Get Profile and Founder Passport
+      description: Return the founder Profile and Founder Passport together in the same response, under separate
+        data.profile and data.founder_passport objects. Omit profile_id to retrieve the authenticated founder; provide
+        profile_id to retrieve another founder subject to access permissions. The backend derives profile_type as
+        current_user or external_user. For current_user, return the complete Passport draft, submission, review,
+        preview, timeline, completion, and missing-section information. For external_user, apply existing access
+        rules and omit private Passport application/review data. If no Passport exists, return the documented NOT_STARTED
+        default structure. This is the only Profile/Passport read; do not make a separate Passport GET. Profile
+        overview includes projects, progression, achievements, and other UI data, but excludes roadmap stages, levels,
+        missions, and leaderboard ranks.
+      x-frd-workflow-reference: PROFILE-002; PROFILE-003; PROFILE-004; PROFILE-006; PROFILE-008
+      x-source-status: Profile and Passport fields consolidated from the supplied requirements and previously reviewed
+        UI contract. The Dev Tunnel returned HTTP 504 during this revision; access policy and backend data shapes
+        require API-owner confirmation.
+      parameters:
+      - name: profile_id
+        in: query
+        required: false
+        description: Optional target profile identifier; omit for the authenticated founder.
+        schema:
+          type: string
+          example: 550e8400-e29b-41d4-a716-446655440001
+      responses:
+        '200':
+          description: Success. Example payloads are illustrative preview data, not live backend data.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConsolidatedProfileApiResponse'
+              examples:
+                current_user:
+                  summary: Authenticated founder profile (illustrative data)
+                  value:
+                    status: 200
+                    message: Profile and Founder Passport retrieved successfully
+                    data:
+                      profile:
+                        profile_type: current_user
+                        profile_details:
+                          user_uuid: 550e8400-e29b-41d4-a716-446655440000
+                          display_name: Alex Morgan
+                          role: Founder
+                          has_founder_passport: true
+                          user_name: alex.review
+                          avatar_url: https://example.com/alex-avatar.png
+                          banner_url: null
+                          profile_completion_percent: 100
+                          location:
+                            city: Bengaluru
+                            state: Karnataka
+                            country: India
+                          social_summary:
+                            followers_count: 8
+                            following_count: 5
+                          collaboration_availability: Open to collaboration
+                          email: review@labx.demo
+                          bio: Building innovative solutions.
+                          social_links: {}
+                        overview:
+                          kpis:
+                            projects_count: 18
+                            completed_missions: 310
+                            earned_badges: 24
+                            labx_points: 1800
+                          skills:
+                          - Product strategy
+                          - Customer research
+                          - Prototyping
+                          interests:
+                          - Climate tech
+                          - Education
+                          goals: Validate the product and launch the pilot.
+                          professional_background: Experience in product design and customer research.
+                          education: BEng, Computer Science
+                          projects:
+                          - project_uuid: project-001
+                            project_name: GreenLoop
+                            domain: Climate Tech
+                            description: Circular marketplace platform
+                            project_status: ACTIVE
+                          achievements:
+                            total_achievements: 24
+                            earned_achievements:
+                            - achievement_id: achievement-001
+                              achievement_name: Early Achiever
+                              description: Completed the initial activities.
+                              icon_url: https://example.com/achievement.png
+                              earned_at: '2026-12-03T05:30:00Z'
+                          external_portfolios_url:
+                          - name: website
+                            url: https://example.org/
+                          - name: portfolio
+                            url: https://example.org/portfolio
+                          - name: linkedin
+                            url: null
+                          project_progression: []
+                        profile_availability: AVAILABLE
+                      founder_passport:
+                        passport_id: passport-demo-001
+                        founder_id: 550e8400-e29b-41d4-a716-446655440000
+                        passport_status: DRAFT
+                        draft_status: SAVED
+                        submission_status: NOT_SUBMITTED
+                        review_status: NOT_SUBMITTED
+                        completion_percent: 75
+                        passport_details: null
+                        draft_details:
+                          legal_name: Alex Morgan
+                          contact_email: review@labx.demo
+                          city: Bengaluru
+                          country: India
+                          linked_project_id: project-carepath-demo
+                          portfolio_evidence_url: https://example.org/portfolio
+                          founder_story: I am building GreenLoop Circular Marketplace.
+                          evidence_file_references:
+                          - founder-story.pdf
+                          - project-evidence.png
+                          applicant_confirmation: true
+                        passport_preview:
+                          display_name: Alex Morgan
+                          user_name: alex.review
+                          avatar_url: https://example.com/alex-avatar.png
+                          passport_status: DRAFT
+                          passport_issued: false
+                          issued_at: null
+                        review_details:
+                          reviewed_by: null
+                          reviewed_at: null
+                          comments: []
+                        timeline:
+                        - event: DRAFT_CREATED
+                          description: Founder Passport draft created
+                          status: COMPLETED
+                          timestamp: '2026-12-03T05:30:00Z'
+                        missing_sections:
+                        - review_submission
+                        linked_project_options:
+                        - project_id: project-carepath-demo
+                          project_name: CarePath
+                        passport_issued: false
+                        issued_at: null
+                        identity_verified: false
+                        submission_timestamp: null
+                    request_id: 550e8400-e29b-41d4-a716-446655440000
+                    timestamp: '2026-12-03T05:30:00Z'
+                external_user:
+                  summary: Another founder profile (illustrative data; private values unavailable)
+                  value:
+                    status: 200
+                    message: Profile and Founder Passport retrieved successfully
+                    data:
+                      profile:
+                        profile_type: external_user
+                        profile_details:
+                          user_uuid: 550e8400-e29b-41d4-a716-446655440001
+                          display_name: Amara Okafor
+                          role: Founder
+                          has_founder_passport: false
+                          user_name: amarao
+                          avatar_url: https://example.com/amara-okafor-avatar.png
+                          banner_url: null
+                          profile_completion_percent: null
+                          location:
+                            city: null
+                            state: null
+                            country: null
+                          social_summary:
+                            followers_count: null
+                            following_count: null
+                          collaboration_availability: null
+                          email: null
+                          bio: null
+                          social_links: {}
+                        overview:
+                          kpis:
+                            projects_count: null
+                            completed_missions: null
+                            earned_badges: null
+                            labx_points: null
+                          skills: []
+                          interests: []
+                          goals: null
+                          professional_background: null
+                          education: null
+                          projects: []
+                          achievements:
+                            total_achievements: null
+                            earned_achievements: []
+                          external_portfolios_url: []
+                          project_progression: []
+                        profile_availability: AVAILABLE
+                      founder_passport:
+                        passport_id: null
+                        founder_id: 550e8400-e29b-41d4-a716-446655440001
+                        passport_status: NOT_STARTED
+                        draft_status: NOT_STARTED
+                        submission_status: NOT_SUBMITTED
+                        submission_timestamp: null
+                        review_status: NOT_SUBMITTED
+                        completion_percent: 0
+                        passport_details: null
+                        draft_details: null
+                        passport_preview:
+                          display_name: Amara Okafor
+                          user_name: amarao
+                          avatar_url: https://example.com/amara-okafor-avatar.png
+                          passport_status: NOT_STARTED
+                          passport_issued: false
+                          issued_at: null
+                        review_details:
+                          reviewed_by: null
+                          reviewed_at: null
+                          comments: []
+                        timeline: []
+                        missing_sections: []
+                        linked_project_options: []
+                        passport_issued: false
+                        issued_at: null
+                        identity_verified: false
+                    request_id: 550e8400-e29b-41d4-a716-446655440001
+                    timestamp: '2026-12-03T05:30:00Z'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+    put:
+      tags:
+      - Profile
+      summary: Create or update Profile and save/update Founder Passport draft
+      description: Create the authenticated founder Profile if absent, or partially update it if present, and optionally
+        create or update the Founder Passport draft in the same operation. Send profile and/or founder_passport
+        JSON parts in multipart/form-data; optional avatar_image, banner_image, and evidence_files are separate
+        binary parts mapped to their corresponding nested object. Omitted objects and image parts are preserved
+        and do not clear existing data. This operation never submits a Passport for review; saved Passport status
+        remains DRAFT. Return both objects together. At least one of profile or founder_passport must be supplied.
+        Exact mutable fields and partial-update semantics require confirmation against the backend model.
+      x-frd-workflow-reference: PROFILE-008
+      x-source-status: Consolidated Profile editor and Passport draft workflow per supplied requirements; Dev Tunnel
+        returned HTTP 504 during this revision. Backend mutability and partial-update behavior were not independently
+        verified.
+      requestBody:
+        required: true
+        description: Send profile and/or founder_passport as JSON multipart parts. Optional binary image and evidence
+          parts are mapped to the corresponding nested object; omitted objects and files preserve existing data.
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ProfileUpdateRequest'
+            encoding:
+              profile:
+                contentType: application/json
+              founder_passport:
+                contentType: application/json
+              avatar_image:
+                contentType: image/jpeg
+              banner_image:
+                contentType: image/jpeg
+              evidence_files:
+                contentType: application/pdf, image/png, image/jpeg
+            examples:
+              profile_and_passport_draft:
+                summary: Update Profile and save the Passport draft without submitting it
+                value:
+                  profile:
+                    display_name: Alex Morgan
+                    user_name: alex.review
+                    email: review@labx.demo
+                    bio: Building innovative solutions.
+                    location:
+                      city: Bengaluru
+                      state: Karnataka
+                      country: India
+                    collaboration_availability: Open to collaboration
+                    skills:
+                    - Product strategy
+                    - Customer research
+                    - Prototyping
+                    interests:
+                    - Climate tech
+                    - Education
+                    goals: Validate the product and launch the pilot.
+                    professional_background: Experience in product design and customer research.
+                    education: BEng, Computer Science
+                    external_portfolios_url:
+                    - name: website
+                      url: https://example.org/
+                    - name: portfolio
+                      url: https://example.org/portfolio
+                    social_links: {}
+                  founder_passport:
+                    passport_details: null
+                    draft_details:
+                      legal_name: Alex Morgan
+                      contact_email: review@labx.demo
+                      city: Bengaluru
+                      country: India
+                      linked_project_id: project-carepath-demo
+                      portfolio_evidence_url: https://example.org/portfolio
+                      founder_story: I am building GreenLoop Circular Marketplace.
+                      evidence_file_references:
+                      - founder-story.pdf
+                      - project-evidence.png
+                      applicant_confirmation: true
+                  avatar_image: alex-avatar.jpg
+                  banner_image: alex-banner.jpg
+                  evidence_files:
+                  - founder-story.pdf
+              profile_only:
+                summary: Update only Profile fields; existing Passport draft is preserved
+                value:
+                  profile:
+                    display_name: Alex Morgan
+                    user_name: alex.review
+                    email: review@labx.demo
+                    bio: Building innovative solutions.
+                    location:
+                      city: Bengaluru
+                      state: Karnataka
+                      country: India
+                    collaboration_availability: Open to collaboration
+                    skills:
+                    - Product strategy
+                    - Customer research
+                    - Prototyping
+                    interests:
+                    - Climate tech
+                    - Education
+                    goals: Validate the product and launch the pilot.
+                    professional_background: Experience in product design and customer research.
+                    education: BEng, Computer Science
+                    external_portfolios_url:
+                    - name: website
+                      url: https://example.org/
+                    - name: portfolio
+                      url: https://example.org/portfolio
+                    social_links: {}
+      responses:
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConsolidatedProfileApiResponse'
+              example:
+                status: 200
+                message: Profile and Founder Passport updated successfully
+                data:
+                  profile:
+                    profile_type: current_user
+                    profile_details:
+                      user_uuid: 550e8400-e29b-41d4-a716-446655440000
+                      display_name: Alex Morgan
+                      role: Founder
+                      has_founder_passport: true
+                      user_name: alex.review
+                      avatar_url: https://example.com/alex-avatar.png
+                      banner_url: null
+                      profile_completion_percent: 100
+                      location:
+                        city: Bengaluru
+                        state: Karnataka
+                        country: India
+                      social_summary:
+                        followers_count: 8
+                        following_count: 5
+                      collaboration_availability: Open to collaboration
+                      email: review@labx.demo
+                      bio: Building innovative solutions.
+                      social_links: {}
+                    overview:
+                      kpis:
+                        projects_count: 18
+                        completed_missions: 310
+                        earned_badges: 24
+                        labx_points: 1800
+                      skills:
+                      - Product strategy
+                      - Customer research
+                      - Prototyping
+                      interests:
+                      - Climate tech
+                      - Education
+                      goals: Validate the product and launch the pilot.
+                      professional_background: Experience in product design and customer research.
+                      education: BEng, Computer Science
+                      projects:
+                      - project_uuid: project-001
+                        project_name: GreenLoop
+                        domain: Climate Tech
+                        description: Circular marketplace platform
+                        project_status: ACTIVE
+                      achievements:
+                        total_achievements: 24
+                        earned_achievements:
+                        - achievement_id: achievement-001
+                          achievement_name: Early Achiever
+                          description: Completed the initial activities.
+                          icon_url: https://example.com/achievement.png
+                          earned_at: '2026-12-03T05:30:00Z'
+                      external_portfolios_url:
+                      - name: website
+                        url: https://example.org/
+                      - name: portfolio
+                        url: https://example.org/portfolio
+                      - name: linkedin
+                        url: null
+                      project_progression: []
+                    profile_availability: AVAILABLE
+                  founder_passport:
+                    passport_id: passport-demo-001
+                    founder_id: 550e8400-e29b-41d4-a716-446655440000
+                    passport_status: DRAFT
+                    draft_status: SAVED
+                    submission_status: NOT_SUBMITTED
+                    review_status: NOT_SUBMITTED
+                    completion_percent: 75
+                    passport_details: null
+                    draft_details:
+                      legal_name: Alex Morgan
+                      contact_email: review@labx.demo
+                      city: Bengaluru
+                      country: India
+                      linked_project_id: project-carepath-demo
+                      portfolio_evidence_url: https://example.org/portfolio
+                      founder_story: I am building GreenLoop Circular Marketplace.
+                      evidence_file_references:
+                      - founder-story.pdf
+                      - project-evidence.png
+                      applicant_confirmation: true
+                    passport_preview:
+                      display_name: Alex Morgan
+                      user_name: alex.review
+                      avatar_url: https://example.com/alex-avatar.png
+                      passport_status: DRAFT
+                      passport_issued: false
+                      issued_at: null
+                    review_details:
+                      reviewed_by: null
+                      reviewed_at: null
+                      comments: []
+                    timeline:
+                    - event: DRAFT_CREATED
+                      description: Founder Passport draft created
+                      status: COMPLETED
+                      timestamp: '2026-12-03T05:30:00Z'
+                    missing_sections:
+                    - review_submission
+                    linked_project_options:
+                    - project_id: project-carepath-demo
+                      project_name: CarePath
+                    passport_issued: false
+                    issued_at: null
+                    identity_verified: false
+                    submission_timestamp: null
+                request_id: 550e8400-e29b-41d4-a716-446655440000
+                timestamp: '2026-12-03T05:30:00Z'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /founder-passport:
+    post:
+      tags:
+      - Founder Passport
+      summary: Submit a first-time Founder Passport application
+      description: Create and submit a first-time Founder Passport application for the authenticated founder. This
+        endpoint is not used to save or update drafts; use PUT /profiles for draft creation or updates. Validate
+        application completion and eligibility, associate the application with the authenticated founder, trigger
+        the existing review workflow, and reject duplicate first-time applications. Resubmission after rejection
+        follows existing business rules and must not be treated as a first-time application.
+      x-frd-workflow-reference: PROFILE-005
+      x-source-status: First-time application behavior from supplied requirements. Eligibility and rejected-application
+        resubmission rules require confirmation against backend implementation.
+      requestBody:
+        required: true
+        description: Submit completed application details for a first-time Passport application. Draft creation
+          and updates are handled only by PUT /profiles.
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/FounderPassportApplicationRequest'
+            encoding:
+              passport_details:
+                contentType: application/json
+              submission_details:
+                contentType: application/json
+              evidence_files:
+                contentType: application/pdf, image/png, image/jpeg
+            examples:
+              first_time_application:
+                summary: Submit a completed first-time application
+                value:
+                  passport_details:
+                    legal_name: Alex Morgan
+                    contact_email: review@labx.demo
+                    city: Bengaluru
+                    country: India
+                    linked_project_id: project-carepath-demo
+                    portfolio_evidence_url: https://example.org/portfolio
+                    founder_story: I am building GreenLoop Circular Marketplace.
+                    evidence_file_references:
+                    - founder-story.pdf
+                    - project-evidence.png
+                  submission_details:
+                    applicant_confirmation: true
+                  evidence_files:
+                  - founder-story.pdf
+                  - project-evidence.png
+      responses:
+        '202':
+          description: First-time application accepted and submitted for review.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FounderPassportApiResponse'
+              example:
+                status: 202
+                message: Founder Passport application submitted for review
+                data:
+                  passport_id: passport-demo-001
+                  founder_id: 550e8400-e29b-41d4-a716-446655440000
+                  passport_status: SUBMITTED
+                  draft_status: null
+                  submission_status: SUBMITTED
+                  review_status: PENDING
+                  completion_percent: 100
+                  passport_details:
+                    legal_name: Alex Morgan
+                    contact_email: review@labx.demo
+                    city: Bengaluru
+                    country: India
+                    linked_project_id: project-carepath-demo
+                    portfolio_evidence_url: https://example.org/portfolio
+                    founder_story: I am building GreenLoop Circular Marketplace.
+                    evidence_file_references:
+                    - founder-story.pdf
+                    - project-evidence.png
+                  draft_details: null
+                  passport_preview:
+                    display_name: Alex Morgan
+                    user_name: alex.review
+                    avatar_url: https://example.com/alex-avatar.png
+                    passport_status: SUBMITTED
+                    passport_issued: false
+                    issued_at: null
+                  review_details:
+                    reviewed_by: null
+                    reviewed_at: null
+                    comments: []
+                  timeline:
+                  - event: APPLICATION_SUBMITTED
+                    description: Founder Passport application submitted for review
+                    status: COMPLETED
+                    timestamp: '2026-12-03T05:30:00Z'
+                  missing_sections: []
+                  linked_project_options:
+                  - project_id: project-carepath-demo
+                    project_name: CarePath
+                  passport_issued: false
+                  issued_at: null
+                  identity_verified: false
+                  submission_timestamp: '2026-12-04T10:30:00Z'
+                request_id: 550e8400-e29b-41d4-a716-446655440000
+                timestamp: '2026-12-03T05:30:00Z'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+components:
+  schemas:
+    ErrorResponse:
+      type: object
+      required:
+      - status
+      - message
+      - error
+      - request_id
+      - timestamp
+      properties:
+        status:
+          type: integer
+        message:
+          type: string
+        error:
+          type: string
+        request_id:
+          type: string
+          format: uuid
+        timestamp:
+          type: string
+          format: date-time
+    ConsolidatedProfileResponse:
+      type: object
+      description: Profile and Founder Passport data returned together, each in its own object.
+      required:
+      - profile
+      - founder_passport
+      properties:
+        profile:
+          $ref: '#/components/schemas/ProfileSection'
+        founder_passport:
+          $ref: '#/components/schemas/FounderPassportData'
+          description: Full for current_user when permitted; private fields are omitted/redacted for external_user.
+            Returns a NOT_STARTED default when no application exists.
+    ConsolidatedProfileApiResponse:
+      type: object
+      required:
+      - status
+      - message
+      - data
+      - request_id
+      - timestamp
+      properties:
+        status:
+          type: integer
+          example: 200
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/ConsolidatedProfileResponse'
+        request_id:
+          type: string
+          format: uuid
+        timestamp:
+          type: string
+          format: date-time
+    ProfileLocation:
+      type: object
+      properties:
+        city:
+          type: string
+          nullable: true
+        state:
+          type: string
+          nullable: true
+        country:
+          type: string
+          nullable: true
+    ProfileOverview:
+      type: object
+      required:
+      - kpis
+      - skills
+      - interests
+      - goals
+      - professional_background
+      - education
+      - projects
+      - achievements
+      - external_portfolios_url
+      - project_progression
+      properties:
+        kpis:
+          $ref: '#/components/schemas/ProfileKpi'
+        skills:
+          type: array
+          items:
+            type: string
+        interests:
+          type: array
+          items:
+            type: string
+        goals:
+          type: string
+          nullable: true
+        professional_background:
+          type: string
+          nullable: true
+        education:
+          type: string
+          nullable: true
+        projects:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProfileProject'
+        achievements:
+          $ref: '#/components/schemas/AchievementSummary'
+        external_portfolios_url:
+          type: array
+          items:
+            $ref: '#/components/schemas/ExternalPortfolio'
+        project_progression:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProfileProject'
+          description: Project-level progress records only; excludes roadmap stages, levels, missions, and roadmap
+            progression.
+    ProfileProject:
+      type: object
+      required:
+      - project_uuid
+      - project_name
+      - domain
+      - description
+      - project_status
+      properties:
+        project_uuid:
+          type: string
+        project_name:
+          type: string
+        domain:
+          type: string
+          nullable: true
+        description:
+          type: string
+          nullable: true
+        project_status:
+          type: string
+    ProfileKpi:
+      type: object
+      required:
+      - projects_count
+      - completed_missions
+      - earned_badges
+      - labx_points
+      properties:
+        projects_count:
+          type: integer
+          minimum: 0
+          nullable: true
+        completed_missions:
+          type: integer
+          minimum: 0
+          nullable: true
+        earned_badges:
+          type: integer
+          minimum: 0
+          nullable: true
+        labx_points:
+          type: integer
+          minimum: 0
+          nullable: true
+    ProfileDetails:
+      type: object
+      required:
+      - user_uuid
+      - display_name
+      - role
+      - has_founder_passport
+      - user_name
+      - avatar_url
+      - banner_url
+      - profile_completion_percent
+      - location
+      - social_summary
+      - collaboration_availability
+      - email
+      - bio
+      - social_links
+      properties:
+        user_uuid:
+          type: string
+          format: uuid
+        display_name:
+          type: string
+        role:
+          type: string
+        has_founder_passport:
+          type: boolean
+          nullable: true
+        user_name:
+          type: string
+        avatar_url:
+          type: string
+          format: uri
+          nullable: true
+        banner_url:
+          type: string
+          format: uri
+          nullable: true
+        profile_completion_percent:
+          type: integer
+          minimum: 0
+          maximum: 100
+          nullable: true
+        location:
+          $ref: '#/components/schemas/ProfileLocation'
+        social_summary:
+          type: object
+          required:
+          - followers_count
+          - following_count
+          properties:
+            followers_count:
+              type: integer
+              minimum: 0
+              nullable: true
+            following_count:
+              type: integer
+              minimum: 0
+              nullable: true
+        collaboration_availability:
+          type: string
+          nullable: true
+        email:
+          type: string
+          format: email
+          nullable: true
+        bio:
+          type: string
+          nullable: true
+        social_links:
+          type: object
+          additionalProperties:
+            type: string
+            format: uri
+          description: Public profile social links keyed by platform; empty when none are configured.
+    ProfileAchievement:
+      type: object
+      required:
+      - achievement_id
+      - achievement_name
+      - description
+      - icon_url
+      - earned_at
+      properties:
+        achievement_id:
+          type: string
+        achievement_name:
+          type: string
+        description:
+          type: string
+        icon_url:
+          type: string
+          format: uri
+          nullable: true
+        earned_at:
+          type: string
+          format: date-time
+          nullable: true
+    AchievementSummary:
+      type: object
+      required:
+      - total_achievements
+      - earned_achievements
+      properties:
+        total_achievements:
+          type: integer
+          minimum: 0
+          nullable: true
+        earned_achievements:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProfileAchievement'
+    ExternalPortfolio:
+      type: object
+      required:
+      - name
+      - url
+      properties:
+        name:
+          type: string
+        url:
+          type: string
+          format: uri
+          nullable: true
+    LinkedProjectOption:
+      type: object
+      required:
+      - project_id
+      - project_name
+      properties:
+        project_id:
+          type: string
+        project_name:
+          type: string
+    PassportTimelineEvent:
+      type: object
+      required:
+      - event
+      - description
+      - status
+      - timestamp
+      properties:
+        event:
+          type: string
+        description:
+          type: string
+        status:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+    PassportReviewDetails:
+      type: object
+      required:
+      - reviewed_by
+      - reviewed_at
+      - comments
+      properties:
+        reviewed_by:
+          type: string
+          nullable: true
+        reviewed_at:
+          type: string
+          format: date-time
+          nullable: true
+        comments:
+          type: array
+          items:
+            type: string
+    PassportPreview:
+      type: object
+      required:
+      - display_name
+      - user_name
+      - avatar_url
+      - passport_status
+      - passport_issued
+      - issued_at
+      properties:
+        display_name:
+          type: string
+        user_name:
+          type: string
+        avatar_url:
+          type: string
+          format: uri
+          nullable: true
+        passport_status:
+          type: string
+        passport_issued:
+          type: boolean
+        issued_at:
+          type: string
+          format: date-time
+          nullable: true
+    FounderPassportDataFields:
+      type: object
+      nullable: true
+      properties:
+        legal_name:
+          type: string
+        contact_email:
+          type: string
+          format: email
+        city:
+          type: string
+        country:
+          type: string
+        linked_project_id:
+          type: string
+          nullable: true
+        portfolio_evidence_url:
+          type: string
+          format: uri
+          nullable: true
+        founder_story:
+          type: string
+        evidence_file_references:
+          type: array
+          items:
+            type: string
+        applicant_confirmation:
+          type: boolean
+    FounderPassportData:
+      type: object
+      required:
+      - passport_id
+      - founder_id
+      - passport_status
+      - draft_status
+      - submission_status
+      - submission_timestamp
+      - review_status
+      - completion_percent
+      - passport_details
+      - draft_details
+      - passport_preview
+      - review_details
+      - timeline
+      - missing_sections
+      - linked_project_options
+      - passport_issued
+      - issued_at
+      - identity_verified
+      properties:
+        passport_id:
+          type: string
+          nullable: true
+        founder_id:
+          type: string
+        passport_status:
+          type: string
+        draft_status:
+          type: string
+          nullable: true
+        submission_status:
+          type: string
+        review_status:
+          type: string
+        completion_percent:
+          type: integer
+          minimum: 0
+          maximum: 100
+        passport_details:
+          $ref: '#/components/schemas/FounderPassportDataFields'
+        draft_details:
+          $ref: '#/components/schemas/FounderPassportDataFields'
+        passport_preview:
+          $ref: '#/components/schemas/PassportPreview'
+        review_details:
+          $ref: '#/components/schemas/PassportReviewDetails'
+        timeline:
+          type: array
+          items:
+            $ref: '#/components/schemas/PassportTimelineEvent'
+        missing_sections:
+          type: array
+          items:
+            type: string
+        linked_project_options:
+          type: array
+          items:
+            $ref: '#/components/schemas/LinkedProjectOption'
+        passport_issued:
+          type: boolean
+        issued_at:
+          type: string
+          format: date-time
+          nullable: true
+        identity_verified:
+          type: boolean
+        submission_timestamp:
+          type: string
+          format: date-time
+          nullable: true
+          description: Server-assigned timestamp for the latest submission; null before submission.
+    FounderPassportApiResponse:
+      type: object
+      required:
+      - status
+      - message
+      - data
+      - request_id
+      - timestamp
+      properties:
+        status:
+          type: integer
+        message:
+          type: string
+        data:
+          $ref: '#/components/schemas/FounderPassportData'
+        request_id:
+          type: string
+          format: uuid
+        timestamp:
+          type: string
+          format: date-time
+    ProfileSection:
+      type: object
+      description: Profile-only section. profile_type is assigned by the backend; private values for external_user
+        profiles are omitted or null according to access policy.
+      required:
+      - profile_type
+      - profile_details
+      - overview
+      - profile_availability
+      properties:
+        profile_type:
+          type: string
+          enum:
+          - current_user
+          - external_user
+          description: Backend-derived current_user or external_user; never supplied or overridden by the frontend.
+        profile_details:
+          $ref: '#/components/schemas/ProfileDetails'
+        overview:
+          $ref: '#/components/schemas/ProfileOverview'
+        profile_availability:
+          type: string
+          enum:
+          - AVAILABLE
+          - DEMO_PROFILE_UNAVAILABLE
+    ProfileUpdateFields:
+      type: object
+      description: Editable Profile fields. Computed projects, achievements, and progress are returned by GET.
+      properties:
+        display_name:
+          type: string
+          maxLength: 80
+        user_name:
+          type: string
+          description: Uniqueness and mutability require confirmation.
+        email:
+          type: string
+          format: email
+          description: Include only if email is editable for the authenticated founder.
+        bio:
+          type: string
+          nullable: true
+        location:
+          $ref: '#/components/schemas/ProfileLocation'
+        collaboration_availability:
+          type: string
+        skills:
+          type: array
+          items:
+            type: string
+        interests:
+          type: array
+          items:
+            type: string
+        goals:
+          type: string
+          nullable: true
+        professional_background:
+          type: string
+          nullable: true
+        education:
+          type: string
+          nullable: true
+        external_portfolios_url:
+          type: array
+          items:
+            $ref: '#/components/schemas/ExternalPortfolio'
+        social_links:
+          type: object
+          additionalProperties:
+            type: string
+            format: uri
+          description: Optional public social links keyed by platform.
+    FounderPassportDraftPayload:
+      type: object
+      description: Draft data only. PUT never submits the application for review.
+      properties:
+        passport_details:
+          $ref: '#/components/schemas/FounderPassportDataFields'
+        draft_details:
+          $ref: '#/components/schemas/FounderPassportDataFields'
+    ProfileUpdateRequest:
+      type: object
+      description: Partial consolidated update. Include profile, founder_passport, or both; omitted objects are
+        preserved.
+      anyOf:
+      - required:
+        - profile
+      - required:
+        - founder_passport
+      properties:
+        profile:
+          $ref: '#/components/schemas/ProfileUpdateFields'
+        founder_passport:
+          $ref: '#/components/schemas/FounderPassportDraftPayload'
+        avatar_image:
+          type: string
+          format: binary
+          description: Optional replacement image mapped to profile.avatar_image; omitted file preserves the current
+            image.
+        banner_image:
+          type: string
+          format: binary
+          description: Optional replacement image mapped to profile.banner_image; omitted file preserves the current
+            image.
+        evidence_files:
+          type: array
+          maxItems: 3
+          items:
+            type: string
+            format: binary
+          description: Optional Passport evidence files mapped to founder_passport.draft_details.
+    FounderPassportApplicationDetails:
+      type: object
+      description: First-time application details collected from the Founder Passport form.
+      properties:
+        legal_name:
+          type: string
+        contact_email:
+          type: string
+          format: email
+        city:
+          type: string
+        country:
+          type: string
+        linked_project_id:
+          type: string
+          nullable: true
+        portfolio_evidence_url:
+          type: string
+          format: uri
+          nullable: true
+        founder_story:
+          type: string
+        evidence_file_references:
+          type: array
+          items:
+            type: string
+    PassportSubmissionDetails:
+      type: object
+      required:
+      - applicant_confirmation
+      properties:
+        applicant_confirmation:
+          type: boolean
+          enum:
+          - true
+    FounderPassportApplicationRequest:
+      type: object
+      required:
+      - passport_details
+      - submission_details
+      properties:
+        passport_details:
+          $ref: '#/components/schemas/FounderPassportApplicationDetails'
+        submission_details:
+          $ref: '#/components/schemas/PassportSubmissionDetails'
+        evidence_files:
+          type: array
+          maxItems: 3
+          items:
+            type: string
+            format: binary
+          description: Optional evidence uploads, PDF/PNG/JPG/JPEG; maximum 1 MiB per file and 2 MiB combined.
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  responses:
+    BadRequest:
+      description: The request is malformed or contains an unsupported query parameter.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            status: 400
+            message: Bad Request
+            error: Invalid request details
+            request_id: 550e8400-e29b-41d4-a716-446655440000
+            timestamp: '2026-12-03T05:30:00Z'
+    Unauthorized:
+      description: Authentication is required or the supplied credentials are invalid.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            status: 401
+            message: Unauthorized
+            error: Authentication is required.
+            request_id: 550e8400-e29b-41d4-a716-446655440000
+            timestamp: '2026-12-03T05:30:00Z'
+    Forbidden:
+      description: The authenticated user does not have permission to access this resource.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            status: 403
+            message: Forbidden
+            error: You do not have permission to perform this action.
+            request_id: 550e8400-e29b-41d4-a716-446655440000
+            timestamp: '2026-12-03T05:30:00Z'
+    Conflict:
+      description: The request conflicts with the current Passport workflow state, such as a duplicate submission.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            status: 409
+            message: Conflict
+            error: The request conflicts with the current resource state.
+            request_id: 550e8400-e29b-41d4-a716-446655440000
+            timestamp: '2026-12-03T05:30:00Z'
+    NotFound:
+      description: The requested resource was not found.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            status: 404
+            message: Not Found
+            error: Requested resource was not found.
+            request_id: 550e8400-e29b-41d4-a716-446655440000
+            timestamp: '2026-12-03T05:30:00Z'
+    ValidationError:
+      description: The request body or field values failed validation.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            status: 422
+            message: Validation Error
+            error: One or more fields are invalid.
+            request_id: 550e8400-e29b-41d4-a716-446655440000
+            timestamp: '2026-12-03T05:30:00Z'
+    InternalServerError:
+      description: An unexpected server error occurred.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          example:
+            status: 500
+            message: Internal Server Error
+            error: An unexpected error occurred.
+            request_id: 550e8400-e29b-41d4-a716-446655440000
+            timestamp: '2026-12-03T05:30:00Z'
+security:
+- BearerAuth: []
