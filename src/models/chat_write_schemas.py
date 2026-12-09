@@ -33,6 +33,7 @@ class ChatConversationInputMessage(ChatWriteModel):
     @field_validator("chat_message")
     @classmethod
     def message_must_not_be_whitespace(cls, value: str) -> str:
+        """Reject messages containing only whitespace."""
         if not value.strip():
             raise ValueError("chat_message must not be empty or whitespace.")
         return value
@@ -40,6 +41,7 @@ class ChatConversationInputMessage(ChatWriteModel):
     @field_validator("timestamp")
     @classmethod
     def timestamp_must_include_timezone(cls, value: datetime) -> datetime:
+        """Require timestamps to identify an unambiguous timezone."""
         if value.tzinfo is None or value.utcoffset() is None:
             raise ValueError("timestamp must include timezone information")
         return value
@@ -53,6 +55,7 @@ class ConversationRequest(ChatWriteModel):
     def conversation_orders_and_ids_must_be_unique(
         cls, messages: list[ChatConversationInputMessage]
     ) -> list[ChatConversationInputMessage]:
+        """Reject duplicate order values and client-supplied message IDs."""
         orders = [message.order for message in messages]
         if len(orders) != len(set(orders)):
             raise ValueError("conversation order values must be unique")

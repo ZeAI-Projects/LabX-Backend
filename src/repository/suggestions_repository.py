@@ -5,7 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 
 async def get_suggestions(database: AsyncSession) -> list[dict[str, Any]]:
-    """Return four randomly selected active global suggestions."""
+    """Return up to four randomly selected active global suggestions."""
     query = text(
         """
         SELECT id AS suggestion_uuid, chat_name

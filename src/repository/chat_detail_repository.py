@@ -1,6 +1,6 @@
 import uuid
-from typing import Any
 from datetime import datetime
+from typing import Any
 
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -9,6 +9,7 @@ from src.exceptions import DatabaseConnectionError, InvalidChatConversationError
 
 
 def _parse_conversation(context: Any) -> list[dict[str, Any]]:
+    """Validate persisted conversation JSON and map it to the API message shape."""
     if not isinstance(context, list):
         raise InvalidChatConversationError("chat_sessions.context must be a JSON array")
 
@@ -26,22 +27,27 @@ def _parse_conversation(context: Any) -> list[dict[str, Any]]:
             "content",
             "timestamp",
         )
-        missing_fields = [field for field in required_fields if field not in raw_message]
+        missing_fields = [
+            field for field in required_fields if field not in raw_message
+        ]
         if missing_fields:
             raise InvalidChatConversationError(
-                f"Conversation message at index {index} is missing required fields"
+                f"Conversation message at index {index} is missing "
+                "required fields"
             )
 
         message_uuid = raw_message["chat_conversation_uuid"]
         if not isinstance(message_uuid, str):
             raise InvalidChatConversationError(
-                f"Conversation message at index {index} has malformed chat_conversation_uuid"
+                f"Conversation message at index {index} has malformed "
+                "chat_conversation_uuid"
             )
         try:
             uuid.UUID(message_uuid)
         except (ValueError, AttributeError):
             raise InvalidChatConversationError(
-                f"Conversation message at index {index} has malformed chat_conversation_uuid"
+                f"Conversation message at index {index} has malformed "
+                "chat_conversation_uuid"
             )
 
         order = raw_message["order"]
@@ -100,7 +106,9 @@ def _parse_conversation(context: Any) -> list[dict[str, Any]]:
 async def get_chat_by_id(
     database: AsyncSession,
     chat_id: uuid.UUID,
+    founder_id: uuid.UUID,
 ) -> dict[str, Any] | None:
+    """Fetch an active Founder Chat and parse its stored conversation."""
     query = text(
         """
         SELECT
@@ -116,10 +124,14 @@ async def get_chat_by_id(
           AND cs.is_active IS TRUE
           AND u.role = 'FOUNDER'
           AND u.is_active IS TRUE
+          AND cs.user_id = :founder_id
         """
     )
     try:
-        result = await database.execute(query, {"chat_id": chat_id})
+        result = await database.execute(
+            query,
+            {"chat_id": chat_id, "founder_id": founder_id},
+        )
     except Exception as exc:
         from sqlalchemy.exc import InterfaceError, OperationalError, TimeoutError
 

@@ -7,7 +7,11 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from database import get_session_request_id, rollback_session
-from src.exceptions import DatabaseConnectionError, InvalidChatConversationError
+from src.exceptions import (
+    DatabaseConnectionError,
+    InvalidChatConversationError,
+    InvalidFounderSelectionError,
+)
 from src.service import chat_detail_service
 from src.utils.helper_utils import log_sanitized_exception, send_api_response
 
@@ -17,12 +21,15 @@ logger = logging.getLogger(__name__)
 async def get_chat_by_id(
     database: AsyncSession,
     chat_id: uuid.UUID,
+    founder_id: uuid.UUID,
 ) -> JSONResponse:
+    """Handle a Chat detail request and map expected failures to API responses."""
     request_id = get_session_request_id(database)
     try:
         chat = await chat_detail_service.get_chat_by_id(
             database=database,
             chat_id=chat_id,
+            founder_id=founder_id,
         )
         if not await rollback_session(
             database,
@@ -46,6 +53,19 @@ async def get_chat_by_id(
             status_code=status.HTTP_200_OK,
             message="Chat retrieved successfully",
             data={"chats": jsonable_encoder(chat)},
+            request_id=request_id,
+        )
+    except InvalidFounderSelectionError as exc:
+        await rollback_session(
+            database,
+            operation="GET /api/chats/{chatId} invalid Founder cleanup",
+            request_id=request_id,
+            original_exception=exc,
+        )
+        return send_api_response(
+            status_code=status.HTTP_404_NOT_FOUND,
+            message="Not Found",
+            error="The requested Founder was not found or is inactive.",
             request_id=request_id,
         )
     except DatabaseConnectionError as exc:

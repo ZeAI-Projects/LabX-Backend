@@ -6,5 +6,5 @@ from src.repository import suggestions_repository
 
 
 async def get_suggestions(database: AsyncSession) -> list[dict[str, Any]]:
-    """Fetch active global chat suggestions."""
+    """Return active global Chat suggestions from the repository."""
     return await suggestions_repository.get_suggestions(database)

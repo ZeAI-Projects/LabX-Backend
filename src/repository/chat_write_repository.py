@@ -7,26 +7,12 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 
-async def get_active_founder_ids(database: AsyncSession) -> list[uuid.UUID]:
-    result = await database.execute(
-        text(
-            """
-            SELECT id
-            FROM public.users
-            WHERE role = 'FOUNDER'
-              AND is_active IS TRUE
-            FOR SHARE
-            """
-        )
-    )
-    return list(result.scalars().all())
-
-
 async def get_owned_active_chat(
     database: AsyncSession,
     chat_id: uuid.UUID,
     founder_id: uuid.UUID,
 ) -> dict[str, Any] | None:
+    """Return an active Chat owned by the supplied Founder for update."""
     result = await database.execute(
         text(
             """
@@ -61,6 +47,7 @@ async def insert_chat(
     context: list[dict[str, Any]],
     last_message_at: datetime,
 ) -> dict[str, Any]:
+    """Insert a Chat and return its public summary."""
     result = await database.execute(
         text(
             """
@@ -127,6 +114,7 @@ async def update_chat(
     context: list[dict[str, Any]],
     last_message_at: datetime,
 ) -> dict[str, Any]:
+    """Replace a Chat's name and conversation, returning its public summary."""
     result = await database.execute(
         text(
             """

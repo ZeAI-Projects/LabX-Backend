@@ -14,6 +14,7 @@ class ChatRenameRequest(BaseModel):
     @field_validator("chat_name")
     @classmethod
     def chat_name_must_not_be_whitespace(cls, value: str) -> str:
+        """Reject names containing only whitespace without trimming valid input."""
         if not value.strip():
             raise ValueError("chat_name must not be empty or whitespace.")
         return value

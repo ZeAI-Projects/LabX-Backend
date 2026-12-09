@@ -5,6 +5,7 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from database import transactional_session
+from src.exceptions import FounderResolutionError
 from src.models.chat_write_schemas import (
     ChatConversationInputMessage,
     ChatCreateOrUpdateRequest,
@@ -12,15 +13,11 @@ from src.models.chat_write_schemas import (
     NewChatRequest,
     SuggestedChatRequest,
 )
-from src.repository import chat_write_repository
+from src.repository import chat_write_repository, founder_repository
 
 
 class ChatWriteValidationError(Exception):
     """Raised when a validly parsed request conflicts with persisted Chat data."""
-
-
-class FounderResolutionError(Exception):
-    """Raised when there is not exactly one active Founder to use."""
 
 
 class ChatNotFoundError(Exception):
@@ -30,6 +27,7 @@ class ChatNotFoundError(Exception):
 def _ordered_messages(
     messages: list[ChatConversationInputMessage],
 ) -> list[ChatConversationInputMessage]:
+    """Return input messages ordered by their one-based conversation order."""
     return sorted(messages, key=lambda message: message.order)
 
 
@@ -37,6 +35,7 @@ def _storage_message(
     message: ChatConversationInputMessage,
     message_id: uuid.UUID,
 ) -> dict[str, Any]:
+    """Convert an API message into the persisted JSON representation."""
     stored: dict[str, Any] = {
         "chat_conversation_uuid": str(message_id),
         "order": message.order,
@@ -54,6 +53,7 @@ def _storage_message(
 def _new_conversation(
     messages: list[ChatConversationInputMessage],
 ) -> list[dict[str, Any]]:
+    """Build a new conversation with generated message IDs."""
     conversation: list[dict[str, Any]] = []
     used_ids: set[uuid.UUID] = set()
     for message in _ordered_messages(messages):
@@ -66,6 +66,7 @@ def _new_conversation(
 
 
 def _persisted_message_ids(context: Any) -> dict[uuid.UUID, str]:
+    """Validate and index message IDs from a persisted conversation."""
     if not isinstance(context, list):
         raise RuntimeError("Persisted Chat context is not a JSON array")
 
@@ -90,6 +91,7 @@ def _updated_conversation(
     messages: list[ChatConversationInputMessage],
     persisted_context: Any,
 ) -> list[dict[str, Any]]:
+    """Validate a full conversation replacement and preserve supplied message IDs."""
     persisted_ids = _persisted_message_ids(persisted_context)
     submitted_existing_ids: set[uuid.UUID] = set()
     used_ids: set[uuid.UUID] = set()
@@ -127,6 +129,7 @@ def _updated_conversation(
 def _last_message_timestamp(
     conversation: list[dict[str, Any]],
 ) -> datetime:
+    """Return the timestamp of the last ordered message."""
     return datetime.fromisoformat(conversation[-1]["timestamp"])
 
 
@@ -134,8 +137,9 @@ async def create_or_update_chat(
     database: AsyncSession,
     request: ChatCreateOrUpdateRequest,
 ) -> tuple[dict[str, Any], bool]:
+    """Create a new Chat or replace an existing Chat conversation."""
     async with transactional_session(database, operation="POST /api/chats"):
-        founder_ids = await chat_write_repository.get_active_founder_ids(database)
+        founder_ids = await founder_repository.get_active_founder_ids(database)
         if len(founder_ids) != 1:
             raise FounderResolutionError(
                 "Chat writes require exactly one active Founder."
@@ -178,7 +182,8 @@ async def create_or_update_chat(
                 )
                 if first_user_message is None:
                     raise ChatWriteValidationError(
-                        "chat_name is required when the conversation has no user message."
+                        "chat_name is required when the conversation has no "
+                        "user message."
                     )
                 chat_name = first_user_message.chat_message
             description = request.description

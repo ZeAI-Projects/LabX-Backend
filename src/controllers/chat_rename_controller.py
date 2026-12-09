@@ -7,9 +7,14 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from database import get_session_request_id
+from src.exceptions import FounderResolutionError
 from src.models.chat_rename_schemas import ChatRenameRequest
-from src.service.chat_rename_service import FounderResolutionError, rename_chat as rename_chat_service
-from src.utils.helper_utils import log_sanitized_exception, send_api_response
+from src.service.chat_rename_service import rename_chat as rename_chat_service
+from src.utils.helper_utils import (
+    log_sanitized_exception,
+    send_api_response,
+    send_internal_error_response,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -19,6 +24,7 @@ async def rename_chat(
     chat_id: uuid.UUID,
     request: ChatRenameRequest,
 ) -> JSONResponse:
+    """Handle a Chat rename request."""
     request_id = get_session_request_id(database)
     try:
         chat = await rename_chat_service(
@@ -43,16 +49,7 @@ async def rename_chat(
         log_sanitized_exception(
             logger, "PATCH /api/chats/{chatId} Founder resolution", request_id, exc
         )
-        return _internal_error(request_id)
+        return send_internal_error_response(request_id)
     except Exception as exc:
         log_sanitized_exception(logger, "PATCH /api/chats/{chatId}", request_id, exc)
-        return _internal_error(request_id)
-
-
-def _internal_error(request_id: uuid.UUID) -> JSONResponse:
-    return send_api_response(
-        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-        message="Internal Server Error",
-        error="The request could not be completed due to an internal error.",
-        request_id=request_id,
-    )
+        return send_internal_error_response(request_id)

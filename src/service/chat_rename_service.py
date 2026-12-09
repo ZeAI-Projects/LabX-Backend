@@ -4,11 +4,8 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from database import transactional_session
-from src.repository import chat_rename_repository
-
-
-class FounderResolutionError(Exception):
-    """Raised when there is not exactly one active Founder to use."""
+from src.exceptions import FounderResolutionError
+from src.repository import chat_rename_repository, founder_repository
 
 
 async def rename_chat(
@@ -17,8 +14,9 @@ async def rename_chat(
     chat_id: uuid.UUID,
     chat_name: str,
 ) -> dict[str, Any] | None:
+    """Rename an active Chat owned by the single active Founder."""
     async with transactional_session(database, operation="PATCH /api/chats/{chatId}"):
-        founder_ids = await chat_rename_repository.get_active_founder_ids(database)
+        founder_ids = await founder_repository.get_active_founder_ids(database)
         if len(founder_ids) != 1:
             raise FounderResolutionError(
                 "Chat renaming requires exactly one active Founder."

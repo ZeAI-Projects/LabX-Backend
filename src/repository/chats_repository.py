@@ -1,3 +1,4 @@
+import uuid
 from typing import Any
 
 from sqlalchemy import text
@@ -11,8 +12,9 @@ async def get_chats(
     limit: int,
     sort_by: str,
     sort_order: str,
+    founder_id: uuid.UUID,
 ) -> tuple[list[dict[str, Any]], int]:
-    """Fetch active Founder Chat summaries and their filtered count."""
+    """Fetch active Founder Chat summaries and their matching total count."""
     from_where = """
         FROM public.chat_sessions AS cs
         JOIN public.users AS u ON u.id = cs.user_id
@@ -20,7 +22,12 @@ async def get_chats(
           AND u.is_active IS TRUE
           AND cs.is_active IS TRUE
     """
-    parameters: dict[str, Any] = {"limit": limit, "offset": offset}
+    from_where += "\n          AND cs.user_id = :founder_id"
+    parameters: dict[str, Any] = {
+        "limit": limit,
+        "offset": offset,
+        "founder_id": founder_id,
+    }
 
     if search and search.strip():
         from_where += """

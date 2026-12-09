@@ -1,4 +1,5 @@
 import uuid
+from collections.abc import Awaitable, Callable
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Query, Request, status
@@ -6,6 +7,7 @@ from fastapi.responses import Response
 from fastapi.routing import APIRoute
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from database import get_db_session
 from src.controllers.achievements_controller import get_achievements
 from src.controllers.chat_delete_controller import delete_chat
 from src.controllers.chat_detail_controller import get_chat_by_id
@@ -20,19 +22,20 @@ from src.models.chat_rename_schemas import ChatRenameRequest, ChatRenameResponse
 from src.models.chat_write_schemas import ChatCreateOrUpdateRequest
 from src.models.suggestion_schemas import ErrorResponse, SuggestionsResponse
 from src.utils.helper_utils import get_or_create_request_id, send_api_response
-from database import get_db_session
 
 router = APIRouter()
 POSTGRES_BIGINT_MAX = (1 << 63) - 1
 
 
 @router.get("/")
-def index():
+def index() -> str:
+    """Return the root endpoint greeting."""
     return "Congratulations, it's a web app!"
 
 
 @router.get("/health")
-def health():
+def health() -> dict[str, int | str | None]:
+    """Return the current application health response."""
     return {
         "status_code": 200,
         "status_message": "healthy",
@@ -56,15 +59,21 @@ async def achievements(database: AsyncSession = Depends(get_db_session)):
         500: {"model": ErrorResponse, "description": "Internal server error"},
     },
 )
-async def suggestions(database: AsyncSession = Depends(get_db_session)):
+async def suggestions(
+    database: AsyncSession = Depends(get_db_session),
+) -> Response:
+    """Delegate the global suggestions endpoint to its controller."""
     return await get_suggestions(database)
 
 
 class ChatListRoute(APIRoute):
-    def get_route_handler(self):
+    """Validate pagination bounds before FastAPI converts query parameters."""
+
+    def get_route_handler(self) -> Callable[[Request], Awaitable[Response]]:
         original_handler = super().get_route_handler()
 
         async def route_handler(request: Request) -> Response:
+            """Reject invalid or overflowing pagination values."""
             request_id = get_or_create_request_id(request)
             try:
                 pagination_values: dict[str, int] = {}
@@ -125,8 +134,13 @@ async def chats(
         default="created_at"
     ),
     sort_order: Literal["asc", "desc"] = Query(default="desc"),
+    founder_id: uuid.UUID = Query(
+        ...,
+        description="UUID of the active Founder whose Chats should be listed.",
+    ),
     database: AsyncSession = Depends(get_db_session),
-):
+) -> Response:
+    """Delegate the paginated Chat list request to its controller."""
     return await get_chats(
         database=database,
         search=search,
@@ -134,6 +148,7 @@ async def chats(
         limit=limit,
         sort_by=sort_by,
         sort_order=sort_order,
+        founder_id=founder_id,
     )
 
 
@@ -150,6 +165,10 @@ router.add_api_route(
             "model": ErrorResponse,
             "description": "Request validation failed",
         },
+        404: {
+            "model": ErrorResponse,
+            "description": "Founder not found or inactive",
+        },
         500: {
             "model": ErrorResponse,
             "description": "Internal server error",
@@ -162,8 +181,12 @@ router.add_api_route(
 async def chat_write(
     payload: ChatCreateOrUpdateRequest,
     database: AsyncSession = Depends(get_db_session),
-):
-    return await create_or_update_chat(database=database, request=payload)
+) -> Response:
+    """Delegate Chat creation and update requests to the controller."""
+    return await create_or_update_chat(
+        database=database,
+        request=payload,
+    )
 
 
 router.add_api_route(
@@ -202,9 +225,18 @@ router.add_api_route(
 
 async def chat_detail(
     chatId: uuid.UUID,
+    founder_id: uuid.UUID = Query(
+        ...,
+        description="UUID of the active Founder who owns the requested Chat.",
+    ),
     database: AsyncSession = Depends(get_db_session),
-):
-    return await get_chat_by_id(database=database, chat_id=chatId)
+) -> Response:
+    """Delegate the Chat detail request to its controller."""
+    return await get_chat_by_id(
+        database=database,
+        chat_id=chatId,
+        founder_id=founder_id,
+    )
 
 
 router.add_api_route(
@@ -236,7 +268,8 @@ async def chat_rename(
     chatId: uuid.UUID,
     payload: ChatRenameRequest,
     database: AsyncSession = Depends(get_db_session),
-):
+) -> Response:
+    """Delegate the Chat rename request to its controller."""
     return await rename_chat(
         database=database,
         chat_id=chatId,
@@ -272,8 +305,12 @@ router.add_api_route(
 async def chat_delete(
     chatId: uuid.UUID,
     database: AsyncSession = Depends(get_db_session),
-):
-    return await delete_chat(database=database, chat_id=chatId)
+) -> Response:
+    """Delegate the Chat soft-delete request to its controller."""
+    return await delete_chat(
+        database=database,
+        chat_id=chatId,
+    )
 
 
 router.add_api_route(

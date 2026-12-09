@@ -16,6 +16,7 @@ logger = logging.getLogger(__name__)
 
 @lru_cache
 def session_factory() -> async_sessionmaker[AsyncSession]:
+    """Create and cache the async database session factory."""
     # SQLAlchemy uses the project DATABASE_URL from the server environment only.
     # No public client or browser should receive this credential.
     engine = create_async_engine(get_settings().database_url, pool_pre_ping=True)
@@ -26,6 +27,7 @@ base = declarative_base()
 
 
 def get_session_request_id(session: AsyncSession) -> uuid.UUID:
+    """Return the UUID associated with a session, creating one if needed."""
     request_id = session.info.get("request_id")
     if not isinstance(request_id, uuid.UUID):
         request_id = uuid.uuid4()
@@ -40,6 +42,7 @@ async def rollback_session(
     request_id: uuid.UUID,
     original_exception: BaseException | None = None,
 ) -> bool:
+    """Roll back an open transaction and report whether cleanup succeeded."""
     if not session.in_transaction():
         return True
     try:
@@ -65,6 +68,7 @@ async def transactional_session(
     *,
     operation: str,
 ) -> AsyncGenerator[None, None]:
+    """Commit a successful operation and roll back failures."""
     request_id = session.info.get("request_id")
     transaction = session.begin()
     await transaction.start()
@@ -103,6 +107,7 @@ async def transactional_session(
 
 
 async def get_db_session(request: Request) -> AsyncIterator[AsyncSession]:
+    """Yield a request-scoped session and safely clean up its transaction."""
     request_id = get_or_create_request_id(request)
     session = session_factory()()
     session.info["request_id"] = request_id

@@ -5,21 +5,6 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 
-async def get_active_founder_ids(database: AsyncSession) -> list[uuid.UUID]:
-    result = await database.execute(
-        text(
-            """
-            SELECT id
-            FROM public.users
-            WHERE role = 'FOUNDER'
-              AND is_active IS TRUE
-            FOR SHARE
-            """
-        )
-    )
-    return list(result.scalars().all())
-
-
 async def rename_owned_active_chat(
     database: AsyncSession,
     *,
@@ -27,6 +12,7 @@ async def rename_owned_active_chat(
     founder_id: uuid.UUID,
     chat_name: str,
 ) -> dict[str, Any] | None:
+    """Rename an active Chat owned by the supplied Founder."""
     result = await database.execute(
         text(
             """

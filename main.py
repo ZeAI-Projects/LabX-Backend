@@ -4,6 +4,7 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from sqlalchemy.exc import DBAPIError
 from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.responses import JSONResponse
 import uvicorn
 
 from src.routes.routes import router
@@ -20,12 +21,17 @@ app.include_router(router)
 
 
 def _operation_name(request: Request) -> str:
+    """Return the registered route name or a safe fallback."""
     route = request.scope.get("route")
     return getattr(route, "name", "unmatched route")
 
 
 @app.exception_handler(RequestValidationError)
-async def request_validation_error_handler(request: Request, exc: RequestValidationError):
+async def request_validation_error_handler(
+    request: Request,
+    _exc: RequestValidationError,
+) -> JSONResponse:
+    """Return the existing sanitized 400 response for request validation errors."""
     request_id = get_or_create_request_id(request)
     return send_api_response(
         status_code=400,
@@ -36,7 +42,11 @@ async def request_validation_error_handler(request: Request, exc: RequestValidat
 
 
 @app.exception_handler(StarletteHTTPException)
-async def http_exception_handler(request: Request, exc: StarletteHTTPException):
+async def http_exception_handler(
+    request: Request,
+    exc: StarletteHTTPException,
+) -> JSONResponse:
+    """Map HTTP exceptions to the existing public response contract."""
     request_id = get_or_create_request_id(request)
     if exc.status_code == 405:
         return send_api_response(
@@ -72,7 +82,11 @@ async def http_exception_handler(request: Request, exc: StarletteHTTPException):
 
 
 @app.exception_handler(DBAPIError)
-async def database_error_handler(request: Request, exc: DBAPIError):
+async def database_error_handler(
+    request: Request,
+    exc: DBAPIError,
+) -> JSONResponse:
+    """Log database failures safely and return a sanitized 500 response."""
     request_id = get_or_create_request_id(request)
     log_sanitized_exception(
         logger, f"Database operation {_operation_name(request)}", request_id, exc
@@ -86,7 +100,11 @@ async def database_error_handler(request: Request, exc: DBAPIError):
 
 
 @app.exception_handler(Exception)
-async def unexpected_error_handler(request: Request, exc: Exception):
+async def unexpected_error_handler(
+    request: Request,
+    exc: Exception,
+) -> JSONResponse:
+    """Log unexpected failures and return a sanitized 500 response."""
     request_id = get_or_create_request_id(request)
     log_sanitized_exception(
         logger, f"Application operation {_operation_name(request)}", request_id, exc
