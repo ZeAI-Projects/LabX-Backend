@@ -5,11 +5,11 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    supabase_url: HttpUrl
-    supabase_publishable_key: str = Field(repr=False)
+    supabase_url: HttpUrl | None = None
+    supabase_publishable_key: str = Field(default="", repr=False)
     supabase_service_role_key: str = Field(default="", repr=False)
     supabase_secret_key: str = Field(default="", repr=False)
-    database_url: str = Field(repr=False)
+    database_url: str = Field(default="", repr=False)
     frontend_origins: str = ""
 
     @property
