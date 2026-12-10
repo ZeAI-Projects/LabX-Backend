@@ -11,6 +11,7 @@ from src.models.chat_write_schemas import ChatCreateOrUpdateRequest
 from src.service.chat_write_service import (
     ChatNotFoundError,
     ChatWriteValidationError,
+    RoadmapNotFoundError,
     create_or_update_chat as create_or_update_chat_service,
 )
 from src.utils.helper_utils import (
@@ -51,6 +52,16 @@ async def create_or_update_chat(
             status_code=status.HTTP_404_NOT_FOUND,
             message="Not Found",
             error="The requested Chat was not found.",
+            request_id=request_id,
+        )
+    except RoadmapNotFoundError:
+        return send_api_response(
+            status_code=status.HTTP_404_NOT_FOUND,
+            message="Not Found",
+            error=(
+                "The requested Roadmap was not found, is inactive, or is not "
+                "owned by this Founder."
+            ),
             request_id=request_id,
         )
     except ChatWriteValidationError as exc:

@@ -24,6 +24,10 @@ class ChatNotFoundError(Exception):
     """Raised when the requested active Chat is not owned by the active Founder."""
 
 
+class RoadmapNotFoundError(Exception):
+    """Raised when the requested Roadmap is unavailable to the active Founder."""
+
+
 def _ordered_messages(
     messages: list[ChatConversationInputMessage],
 ) -> list[ChatConversationInputMessage]:
@@ -242,7 +246,4 @@ async def _validate_owned_active_roadmap(
         roadmap_uuid=roadmap_uuid,
         user_id=user_id,
     ):
-        raise ChatWriteValidationError(
-            "The requested Roadmap was not found, is inactive, or is not owned "
-            "by this Founder."
-        )
+        raise RoadmapNotFoundError()
