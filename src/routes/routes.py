@@ -5,6 +5,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.controllers.achievements_controller import get_achievements
 from src.controllers.employees_controller import get_employee_detail_by_id, get_employee_details
+from src.controllers.events_controller import (
+    get_event_details,
+    list_events,
+    register_event,
+    update_saved_event,
+)
 from database import get_db_session
 
 router = APIRouter()
@@ -43,3 +49,35 @@ async def employee_detail_by_id(
     database: AsyncSession = Depends(get_db_session),
 ):
     return await get_employee_detail_by_id(employee_id, database)
+
+
+@router.post("/api/v1/events")
+async def events(
+    request: Request,
+    database: AsyncSession = Depends(get_db_session),
+):
+    return await list_events(request, database)
+
+
+@router.get("/api/v1/events/{event_uuid}")
+async def event_details(
+    event_uuid: uuid.UUID,
+    database: AsyncSession = Depends(get_db_session),
+):
+    return await get_event_details(event_uuid, database)
+
+
+@router.post("/api/v1/events/registrations")
+async def events_registration(
+    request: Request,
+    database: AsyncSession = Depends(get_db_session),
+):
+    return await register_event(request, database)
+
+
+@router.patch("/api/v1/events/saved")
+async def events_saved(
+    request: Request,
+    database: AsyncSession = Depends(get_db_session),
+):
+    return await update_saved_event(request, database)

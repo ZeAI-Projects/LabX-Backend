@@ -1,0 +1,360 @@
+import uuid
+from datetime import datetime, timezone
+
+from sqlalchemy import and_, func, or_, select, text
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from src.models.event_model import Event, EventOrganizer, EventRegistration, SavedEvent
+from src.models.events_schemas import EventsEventListRequest
+from src.models.user_model import User
+
+
+class SavedEventsTableUnavailable(RuntimeError):
+    """Raised when saved-event storage is absent or its references are unverified."""
+
+
+async def _saved_events_schema_supported(database: AsyncSession) -> bool:
+    table_result = await database.execute(
+        text("SELECT to_regclass('public.saved_events')")
+    )
+    if table_result.scalar_one_or_none() is None:
+        return False
+
+    foreign_keys = await database.execute(
+        text(
+            """
+            SELECT kcu.column_name, ccu.table_schema, ccu.table_name, ccu.column_name
+            FROM information_schema.table_constraints AS tc
+            JOIN information_schema.key_column_usage AS kcu
+              ON tc.constraint_name = kcu.constraint_name
+             AND tc.table_schema = kcu.table_schema
+            JOIN information_schema.constraint_column_usage AS ccu
+              ON tc.constraint_name = ccu.constraint_name
+             AND tc.table_schema = ccu.constraint_schema
+            WHERE tc.constraint_type = 'FOREIGN KEY'
+              AND tc.table_schema = 'public'
+              AND tc.table_name = 'saved_events'
+            """
+        )
+    )
+    confirmed = {
+        tuple(row)
+        for row in foreign_keys.all()
+    }
+    required = {
+        ("event_id", "public", "events", "id"),
+        ("user_id", "public", "users", "id"),
+    }
+    return required.issubset(confirmed)
+
+
+async def list_events(
+    database: AsyncSession,
+    request: EventsEventListRequest,
+    user_uuid: uuid.UUID,
+) -> tuple[list[Event], int]:
+    """Fetch supported event fields for the requested scope and page."""
+    now = datetime.now(timezone.utc)
+    filters = request.filters
+    query = select(Event).where(Event.is_active.is_(True))
+
+    if request.search:
+        search = f"%{request.search}%"
+        query = query.where(
+            or_(
+                Event.event_title.ilike(search),
+                Event.description.ilike(search),
+            )
+        )
+    if filters.category:
+        query = query.where(Event.event_category == filters.category)
+    if filters.location:
+        query = query.where(Event.venue.ilike(f"%{filters.location}%"))
+    if filters.start_date:
+        query = query.where(func.date(Event.starts_at) >= filters.start_date)
+    if filters.end_date:
+        query = query.where(func.date(Event.ends_at) <= filters.end_date)
+
+    if request.scope == "UPCOMING":
+        query = query.where(Event.starts_at > now)
+    elif request.scope == "ONGOING":
+        query = query.where(Event.starts_at <= now, Event.ends_at > now)
+    elif request.scope == "MY_EVENTS":
+        query = query.where(
+            or_(
+                Event.starts_at > now,
+                and_(Event.starts_at <= now, Event.ends_at > now),
+            ),
+            Event.id.in_(
+                select(EventRegistration.event_id).where(
+                    EventRegistration.user_id == user_uuid,
+                    EventRegistration.registration_status == "REGISTERED",
+                    EventRegistration.is_active.is_(True),
+                )
+            ),
+        )
+    elif request.scope == "SAVED":
+        if not await _saved_events_schema_supported(database):
+            raise SavedEventsTableUnavailable(
+                "The saved_events table or its required foreign keys are not confirmed"
+            )
+        query = query.where(
+            Event.id.in_(
+                select(SavedEvent.event_id).where(SavedEvent.user_id == user_uuid)
+            )
+        )
+    elif request.scope == "PAST_HISTORY":
+        query = query.where(Event.ends_at <= now)
+    elif request.scope == "COMPLETED_EVENTS":
+        query = query.where(
+            Event.ends_at <= now,
+            Event.id.in_(
+                select(EventRegistration.event_id).where(
+                    EventRegistration.user_id == user_uuid,
+                    EventRegistration.registration_status == "REGISTERED",
+                    EventRegistration.is_active.is_(True),
+                )
+            ),
+        )
+
+    total_result = await database.execute(
+        select(func.count()).select_from(query.order_by(None).subquery())
+    )
+    total_items = total_result.scalar_one()
+    result = await database.execute(
+        query.order_by(Event.starts_at.asc().nulls_last(), Event.id.asc())
+        .offset((request.pagination.page - 1) * request.pagination.page_size)
+        .limit(request.pagination.page_size)
+    )
+    return list(result.scalars().all()), total_items
+
+
+async def get_event_kpis(
+    database: AsyncSession,
+    user_uuid: uuid.UUID,
+) -> dict[str, int]:
+    """Calculate KPIs backed by confirmed event and registration data."""
+    now = datetime.now(timezone.utc)
+    live_result = await database.execute(
+        select(func.count(Event.id)).where(
+            Event.is_active.is_(True),
+            or_(
+                Event.starts_at > now,
+                and_(Event.starts_at <= now, Event.ends_at > now),
+            )
+        )
+    )
+    registration_result = await database.execute(
+        select(func.count(EventRegistration.id)).where(
+            EventRegistration.user_id == user_uuid,
+            EventRegistration.registration_status == "REGISTERED",
+            EventRegistration.is_active.is_(True),
+        )
+    )
+    kpis = {
+        "live_and_upcoming_count": live_result.scalar_one(),
+        "my_registrations_count": registration_result.scalar_one(),
+    }
+    if await _saved_events_schema_supported(database):
+        saved_result = await database.execute(
+            select(func.count(SavedEvent.id)).where(SavedEvent.user_id == user_uuid)
+        )
+        kpis["saved_events_count"] = saved_result.scalar_one()
+    return kpis
+
+
+async def get_event_user_states(
+    database: AsyncSession,
+    event_uuids: list[uuid.UUID],
+    user_uuid: uuid.UUID,
+) -> dict[uuid.UUID, tuple[bool | None, bool]]:
+    """Return saved and registered state keyed by event UUID."""
+    states = {event_uuid: (None, False) for event_uuid in event_uuids}
+    if not event_uuids:
+        return states
+
+    registrations = await database.execute(
+        select(EventRegistration.event_id).where(
+            EventRegistration.event_id.in_(event_uuids),
+            EventRegistration.user_id == user_uuid,
+            EventRegistration.registration_status == "REGISTERED",
+            EventRegistration.is_active.is_(True),
+        )
+    )
+    registered_ids = set(registrations.scalars().all())
+
+    saved_ids: set[uuid.UUID] = set()
+    saved_available = await _saved_events_schema_supported(database)
+    if saved_available:
+        saved = await database.execute(
+            select(SavedEvent.event_id).where(
+                SavedEvent.event_id.in_(event_uuids),
+                SavedEvent.user_id == user_uuid,
+            )
+        )
+        saved_ids = set(saved.scalars().all())
+
+    return {
+        event_uuid: (
+            event_uuid in saved_ids if saved_available else None,
+            event_uuid in registered_ids,
+        )
+        for event_uuid in event_uuids
+    }
+
+
+async def get_event_organizers(
+    database: AsyncSession,
+    event_uuids: list[uuid.UUID],
+) -> dict[uuid.UUID, tuple[str | None, str | None]]:
+    if not event_uuids:
+        return {}
+    result = await database.execute(
+        select(Event.id, User.name, User.email)
+        .select_from(Event)
+        .outerjoin(
+            EventOrganizer,
+            and_(
+                Event.event_organizer_id == EventOrganizer.id,
+                EventOrganizer.is_active.is_(True),
+            ),
+        )
+        .outerjoin(
+            User,
+            and_(
+                EventOrganizer.user_id == User.id,
+                User.is_active.is_(True),
+            ),
+        )
+        .where(Event.id.in_(event_uuids), Event.is_active.is_(True))
+    )
+    return {
+        event_uuid: (name, email)
+        for event_uuid, name, email in result.all()
+    }
+
+
+async def get_event(database: AsyncSession, event_uuid: uuid.UUID) -> Event | None:
+    result = await database.execute(
+        select(Event).where(Event.id == event_uuid, Event.is_active.is_(True))
+    )
+    return result.scalar_one_or_none()
+
+
+async def get_registration(
+    database: AsyncSession,
+    event_uuid: uuid.UUID,
+    user_uuid: uuid.UUID,
+) -> EventRegistration | None:
+    result = await database.execute(
+        select(EventRegistration).where(
+            EventRegistration.event_id == event_uuid,
+            EventRegistration.user_id == user_uuid,
+            EventRegistration.registration_status == "REGISTERED",
+            EventRegistration.is_active.is_(True),
+        )
+    )
+    return result.scalar_one_or_none()
+
+
+async def create_registration(
+    database: AsyncSession,
+    event_uuid: uuid.UUID,
+    user_uuid: uuid.UUID,
+    guild_uuid: uuid.UUID,
+) -> bool:
+    existing_result = await database.execute(
+        select(EventRegistration).where(
+            EventRegistration.event_id == event_uuid,
+            EventRegistration.user_id == user_uuid,
+        )
+    )
+    existing = existing_result.scalar_one_or_none()
+    if existing is not None:
+        if existing.registration_status == "REGISTERED" and existing.is_active:
+            return False
+        existing.registration_status = "REGISTERED"
+        existing.is_active = True
+        await database.commit()
+        return True
+
+    registration = EventRegistration(
+        id=uuid.uuid4(),
+        guild_id=guild_uuid,
+        event_id=event_uuid,
+        user_id=user_uuid,
+        registration_status="REGISTERED",
+        is_active=True,
+    )
+    database.add(registration)
+    try:
+        await database.commit()
+        return True
+    except IntegrityError:
+        await database.rollback()
+        existing_result = await database.execute(
+            select(EventRegistration).where(
+                EventRegistration.event_id == event_uuid,
+                EventRegistration.user_id == user_uuid,
+            )
+        )
+        existing = existing_result.scalar_one_or_none()
+        if existing is None:
+            raise
+        if existing.registration_status == "REGISTERED" and existing.is_active:
+            return False
+        existing.registration_status = "REGISTERED"
+        existing.is_active = True
+        await database.commit()
+        return True
+
+
+async def set_saved_event(
+    database: AsyncSession,
+    event_uuid: uuid.UUID,
+    user_uuid: uuid.UUID,
+    is_saved: bool,
+) -> datetime | None:
+    if not await _saved_events_schema_supported(database):
+        raise SavedEventsTableUnavailable(
+            "The saved_events table or its required foreign keys are not confirmed"
+        )
+
+    saved_result = await database.execute(
+        select(SavedEvent).where(
+            SavedEvent.event_id == event_uuid,
+            SavedEvent.user_id == user_uuid,
+        )
+    )
+    saved_event = saved_result.scalar_one_or_none()
+
+    if is_saved:
+        if saved_event is None:
+            saved_event = SavedEvent(
+                id=uuid.uuid4(),
+                event_id=event_uuid,
+                user_id=user_uuid,
+                saved_at=datetime.now(timezone.utc),
+            )
+            database.add(saved_event)
+        try:
+            await database.commit()
+        except IntegrityError:
+            await database.rollback()
+            saved_result = await database.execute(
+                select(SavedEvent).where(
+                    SavedEvent.event_id == event_uuid,
+                    SavedEvent.user_id == user_uuid,
+                )
+            )
+            existing = saved_result.scalar_one_or_none()
+            if existing is None:
+                raise
+            return existing.saved_at
+        return saved_event.saved_at
+
+    if saved_event is not None:
+        await database.delete(saved_event)
+        await database.commit()
+    return None

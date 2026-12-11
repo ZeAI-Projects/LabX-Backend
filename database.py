@@ -9,9 +9,9 @@ from config import get_settings
 
 @lru_cache
 def session_factory() -> async_sessionmaker[AsyncSession]:
-    # SQLAlchemy uses the project DATABASE_URL from the server environment only.
+    # SQLAlchemy uses DATABASE_URL or the DB_* settings from the server environment.
     # No public client or browser should receive this credential.
-    engine = create_async_engine(get_settings().database_url, pool_pre_ping=True)
+    engine = create_async_engine(get_settings().get_database_url(), pool_pre_ping=True)
     return async_sessionmaker(engine, expire_on_commit=False)
 
 
