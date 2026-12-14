@@ -1,4 +1,5 @@
 {
-  "display_name": "Alex Morgan",
-  "user_name": "alex.morgan"
+  "profile": {
+    "display_name": "Local Tester"
+  }
 }

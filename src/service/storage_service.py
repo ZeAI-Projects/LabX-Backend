@@ -1,6 +1,7 @@
 """Bounded uploads to public profile media and private passport evidence buckets."""
 
 import logging
+import re
 from dataclasses import dataclass
 from uuid import UUID, uuid4
 
@@ -27,6 +28,7 @@ class PreparedUpload:
     content_type: str
     object_path: str
     evidence: bool
+    file_name: str = "evidence"
 
 
 async def prepare_upload(file: UploadFile, owner: UUID, evidence: bool) -> PreparedUpload:
@@ -38,14 +40,16 @@ async def prepare_upload(file: UploadFile, owner: UUID, evidence: bool) -> Prepa
     )
     if file.content_type not in allowed:
         raise ApiError(422, "Unsupported file type. Use JPEG/PNG images or PDF evidence.")
-    limit = MIB if evidence else 5 * MIB
+    limit = MIB if evidence else MIB // 2
     content = await file.read(limit + 1)
     if len(content) > limit:
-        raise ApiError(422, "Evidence files may be at most 1 MiB; profile images at most 5 MiB.")
+        raise ApiError(422, "Evidence files may be at most 1 MiB; profile images at most 512 KiB.")
     signature, extension = allowed[file.content_type]
     if not content.startswith(signature):
         raise ApiError(422, "The file contents do not match its declared type.")
-    return PreparedUpload(content, file.content_type, f"{owner}/{uuid4()}{extension}", evidence)
+    name = (file.filename or "evidence").replace("\\", "/").rsplit("/", 1)[-1]
+    name = "".join(character for character in name if character.isprintable())[:180] or "evidence"
+    return PreparedUpload(content, file.content_type, f"{owner}/{uuid4()}{extension}", evidence, name)
 
 
 class StorageService:
@@ -108,3 +112,33 @@ class StorageService:
                         logger.error("Upload rollback failed for generated object %s", path)
                 except httpx.RequestError:
                     logger.error("Storage unavailable during upload rollback for %s", path)
+
+    async def signed_evidence_url(self, reference: str, owner: UUID) -> str:
+        """Sign an owner-scoped private file for five minutes, after repository authorization.
+
+        Storage REST contract: https://supabase.com/docs/reference/self-hosting-storage/
+        generate-a-presigned-url-to-retrieve-an-object
+        """
+        if not re.fullmatch(re.escape(str(owner)) + r"/[A-Za-z0-9_-][A-Za-z0-9_.-]*", reference):
+            raise ApiError(409, "Stored evidence reference is not valid for this founder.")
+        root = str(self.settings.supabase_url).rstrip("/")
+        bucket = self.settings.passport_evidence_bucket
+        headers = self.headers()
+        try:
+            async with httpx.AsyncClient(timeout=self.settings.http_timeout_seconds) as client:
+                response = await client.post(
+                    f"{root}/storage/v1/object/sign/{bucket}/{reference}",
+                    headers=headers,
+                    json={"expiresIn": 300},
+                )
+        except httpx.RequestError as exc:
+            raise ApiError(503, "File storage is unavailable.") from exc
+        if not response.is_success:
+            raise ApiError(503, "Evidence download links are unavailable.")
+        try:
+            signed = response.json()["signedURL"]
+            if not isinstance(signed, str) or not signed.startswith(f"/object/sign/{bucket}/"):
+                raise ValueError("Unexpected signed URL")
+        except (ValueError, KeyError, TypeError) as exc:
+            raise ApiError(503, "Evidence download links are unavailable.") from exc
+        return f"{root}/storage/v1{signed}"

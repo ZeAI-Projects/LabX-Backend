@@ -9,7 +9,7 @@ from pydantic import ValidationError
 from config import Settings, get_settings
 from main import app
 from src.service.auth_service import get_current_user
-from tests.test_profiles import application, parts
+from tests.test_profiles import parts, submission
 
 
 def enable_local_identity(monkeypatch, user_id, email):
@@ -27,50 +27,30 @@ def enable_local_identity(monkeypatch, user_id, email):
     monkeypatch.setattr(httpx, "AsyncClient", no_remote_auth)
 
 
-async def test_no_token_create_read_draft_and_submit(client, monkeypatch):
-    user_id = uuid4()
-    enable_local_identity(monkeypatch, user_id, "developer@example.org")
-    assert (await client.get("/api/v1/profiles")).status_code == 404
-    response = await client.put(
-        "/api/v1/profiles",
-        files=parts(profile={"display_name": "Local Developer", "user_name": "local.developer"}),
-    )
+async def test_no_token_read_draft_and_submit(client, identity, monkeypatch):
+    enable_local_identity(monkeypatch, identity.id, identity.email)
+    response = await client.put("/api/v1/profiles", json={"profile": {"display_name": "Local Developer"}})
     assert response.status_code == 200, response.text
-    details = response.json()["data"]["profile"]["profile_details"]
-    assert details["user_uuid"] == str(user_id)
-    assert details["email"] == "developer@example.org"
-
-    response = await client.get("/api/v1/profiles")
-    assert response.status_code == 200
-    assert response.json()["data"]["profile"]["profile_type"] == "current_user"
-
-    response = await client.put(
-        "/api/v1/profiles",
-        files=parts(founder_passport={"draft_details": application()}),
-    )
+    assert response.json()["data"]["profile_details"]["user_uuid"] == str(identity.id)
+    response = await client.post("/api/v1/founder-passport", files=parts(type="draft"))
     assert response.status_code == 200, response.text
-    assert response.json()["data"]["founder_passport"]["passport_status"] == "DRAFT"
-
-    response = await client.post(
-        "/api/v1/founder-passport",
-        files=parts(passport_details={}, submission_details={"applicant_confirmation": True}),
-    )
+    response = await client.post("/api/v1/founder-passport", files=submission())
     assert response.status_code == 202, response.text
-    assert response.json()["data"]["passport_status"] == "SUBMITTED"
+    assert response.json()["data"] == {"user_id": str(identity.id)}
 
 
 async def test_existing_local_founder_and_external_redaction(client, identity, related, monkeypatch):
     enable_local_identity(monkeypatch, identity.id, identity.email)
     response = await client.get("/api/v1/profiles", headers={"Authorization": "Bearer ignored-in-dev"})
     assert response.status_code == 200, response.text
-    assert response.json()["data"]["profile"]["profile_details"]["user_uuid"] == str(identity.id)
+    assert response.json()["data"]["profile_details"]["user_uuid"] == str(identity.id)
 
     response = await client.get("/api/v1/profiles", params={"profile_id": str(related["other"])})
     assert response.status_code == 200
-    profile = response.json()["data"]["profile"]
-    assert profile["profile_type"] == "external_user"
+    profile = response.json()["data"]
+    assert profile["profileType"] == "OTHER"
     assert profile["profile_details"]["email"] is None
-    assert profile["overview"]["projects"] == []
+    assert profile["overview"]["project_progression"] == []
 
 
 async def test_swagger_does_not_require_token_in_local_mode(client, identity, monkeypatch):

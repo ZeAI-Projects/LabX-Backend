@@ -1,8 +1,6 @@
 {
-  "legal_name": "Alex Morgan",
-  "contact_email": "alex@example.org",
-  "city": "Bengaluru",
+  "legal_name": "Local Tester",
+  "contact_email": "developer@example.org",
   "country": "India",
-  "founder_story": "I am building a circular marketplace.",
-  "portfolio_evidence_url": "https://example.org/portfolio"
+  "founder_story": "Building a useful product with a small founding team."
 }

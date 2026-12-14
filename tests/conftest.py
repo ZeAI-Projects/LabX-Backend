@@ -15,12 +15,10 @@ from database import base, get_db_session
 from main import app
 from src.models.profile_model import (
     Achievement,
-    Domain,
-    MissionSubmission,
-    Roadmap,
     User,
     UserAchievement,
 )
+from src.models.roadmap_model import Domain, MissionSubmission, Roadmap
 from src.service.auth_service import AuthenticatedUser, get_current_user
 from src.service.storage_service import StorageService
 
@@ -123,7 +121,13 @@ async def related(sessions, identity):
                 ),
                 Roadmap(id=other_roadmap, user_id=other, domain_id=domain, roadmap_name="Private project"),
                 Achievement(id=achievement, achievement_name="First Steps", description="First milestone"),
-                MissionSubmission(id=uuid4(), user_id=identity.id, ai_assessment_status="APPROVED"),
+                MissionSubmission(
+                    id=uuid4(),
+                    roadmap_id=roadmap,
+                    mission_id=uuid4(),
+                    user_id=identity.id,
+                    ai_assessment_status="APPROVED",
+                ),
             ]
         )
         await session.flush()
@@ -147,6 +151,11 @@ def storage(monkeypatch):
             objects.pop(path, None)
             rolled_back.append(path)
 
+    async def signed_url(service, reference, owner):
+        assert reference.startswith(str(owner) + "/")
+        return "https://example.org/private/" + reference + "?token=test"
+
+    monkeypatch.setattr(StorageService, "signed_evidence_url", signed_url)
     monkeypatch.setattr(StorageService, "upload", upload)
     monkeypatch.setattr(StorageService, "rollback_uploads", rollback)
     return objects, rolled_back

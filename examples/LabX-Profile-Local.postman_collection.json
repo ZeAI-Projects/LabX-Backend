@@ -1,92 +1,222 @@
 {
   "info": {
-    "name": "LabX Profile - Start Here (No Auth)",
-    "description": "Run requests 1, 2 and 3 in order by opening each and clicking Send. Start the backend on localhost:8080 first. Local .env must have APP_ENV=development and AUTH_ENABLED=false. The existing ER database must be configured. Request 2 saves a test name and username to the configured DEV_USER_ID. The collection uses only fields supported by the users ER. No tokens or credentials are included.",
+    "name": "LabX Profile and Passport - Local (No Auth)",
+    "description": "Use an existing active founder for DEV_USER_ID. APP_ENV=development, AUTH_ENABLED=false, and database configuration are required. Profile editing does not create accounts. Request 2 changes the sample display name; request 4 saves a Passport draft. Select a PDF/PNG/JPEG file in request 6 before sending. Storage configuration is required for evidence.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
-  "auth": {"type": "noauth"},
+  "auth": {
+    "type": "noauth"
+  },
   "variable": [
-    {"key": "base_url", "value": "http://localhost:8080", "type": "string"}
+    {
+      "key": "base_url",
+      "value": "http://localhost:8080",
+      "type": "string"
+    }
   ],
   "item": [
     {
-      "name": "1 - Check server is running",
+      "name": "1 - Check server",
       "request": {
         "method": "GET",
-        "auth": {"type": "noauth"},
-        "header": [{"key": "Accept", "value": "application/json"}],
-        "url": "{{base_url}}/health",
-        "description": "Click Send. Expect 200 OK and status_message: healthy. This checks the server, not the database. No request body is needed. If the connection fails, start the backend terminal first."
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{base_url}}/health"
       },
-      "event": [{
-        "listen": "test",
-        "script": {
-          "type": "text/javascript",
-          "exec": [
-            "pm.test('Server returned 200 OK', function () { pm.response.to.have.status(200); });",
-            "pm.test('Server is healthy', function () { pm.expect(pm.response.json().status_message).to.eql('healthy'); });"
-          ]
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Expected HTTP status', function () { pm.response.to.have.status(200); });"
+            ]
+          }
         }
-      }]
+      ]
     },
     {
-      "name": "2 - Create or update my test profile",
+      "name": "2 - Update existing founder profile",
       "request": {
         "method": "PUT",
-        "auth": {"type": "noauth"},
-        "header": [{"key": "Accept", "value": "application/json"}],
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
         "url": "{{base_url}}/api/v1/profiles",
         "body": {
-          "mode": "formdata",
-          "formdata": [{
-            "key": "profile",
-            "type": "text",
-            "contentType": "application/json",
-            "value": "{\"display_name\":\"Local Tester\",\"user_name\":\"local.tester\"}"
-          }]
-        },
-        "description": "Click Send. Expect 200 OK with the saved name and username. The multipart body is already correct: do not switch it to raw JSON or manually set Content-Type. This creates or updates the configured development user's record. A 409 can mean local.tester belongs to a different user; select a unique user_name in the profile value. A 500 means the backend/database needs investigation."
-      },
-      "event": [{
-        "listen": "test",
-        "script": {
-          "type": "text/javascript",
-          "exec": [
-            "pm.test('Profile saved with 200 OK', function () { pm.response.to.have.status(200); });",
-            "pm.test('Saved fields match the request', function () {",
-            "  var sent = JSON.parse(pm.request.body.formdata.get('profile'));",
-            "  var saved = pm.response.json().data.profile.profile_details;",
-            "  pm.expect(saved.display_name).to.eql(sent.display_name);",
-            "  pm.expect(saved.user_name).to.eql(sent.user_name);",
-            "});"
-          ]
+          "mode": "raw",
+          "raw": "{\n  \"profile\": {\n    \"display_name\": \"Local Tester\"\n  }\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
         }
-      }]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Expected HTTP status', function () { pm.response.to.have.status(200); });",
+              "pm.test('Saved display name', function () { pm.expect(pm.response.json().data.profile_details.display_name).to.eql('Local Tester'); });"
+            ]
+          }
+        }
+      ]
     },
     {
-      "name": "3 - Read my saved profile",
+      "name": "3 - Read my profile",
       "request": {
         "method": "GET",
-        "auth": {"type": "noauth"},
-        "header": [{"key": "Accept", "value": "application/json"}],
-        "url": "{{base_url}}/api/v1/profiles",
-        "description": "Run request 2 first, then click Send here. Expect 200 OK. Expand data -> profile -> profile_details and check that display_name and user_name match what you saved. A 404 means the configured user's profile has not been created yet. No request body is needed."
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{base_url}}/api/v1/profiles"
       },
-      "event": [{
-        "listen": "test",
-        "script": {
-          "type": "text/javascript",
-          "exec": [
-            "pm.test('Profile loaded with 200 OK', function () { pm.response.to.have.status(200); });",
-            "pm.test('Response contains my profile', function () {",
-            "  var profile = pm.response.json().data.profile;",
-            "  pm.expect(profile.profile_type).to.eql('current_user');",
-            "  pm.expect(profile.profile_details.display_name).to.be.a('string');",
-            "  pm.expect(profile.profile_details.user_name).to.be.a('string');",
-            "});"
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Expected HTTP status', function () { pm.response.to.have.status(200); });",
+              "pm.test('Owner view', function () { pm.expect(pm.response.json().data.profileType).to.eql('SELF'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "4 - Save Passport draft",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{base_url}}/api/v1/founder-passport",
+        "body": {
+          "mode": "formdata",
+          "formdata": [
+            {
+              "key": "type",
+              "type": "text",
+              "value": "draft"
+            },
+            {
+              "key": "passport_details",
+              "type": "text",
+              "contentType": "application/json",
+              "value": "{\"legal_name\": \"Local Tester\", \"country\": \"India\"}"
+            }
           ]
         }
-      }]
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Expected HTTP status', function () { pm.response.to.have.status(200); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "5 - Read my Passport",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{base_url}}/api/v1/founder-passport"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Expected HTTP status', function () { pm.response.to.have.status(200); });",
+              "pm.test('Passport read structure', function () { pm.expect(pm.response.json().data).to.have.all.keys('passport_information', 'application', 'application_time'); });"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "6 - Submit Passport (select evidence file first)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{base_url}}/api/v1/founder-passport",
+        "body": {
+          "mode": "formdata",
+          "formdata": [
+            {
+              "key": "type",
+              "type": "text",
+              "value": "submit"
+            },
+            {
+              "key": "passport_details",
+              "type": "text",
+              "contentType": "application/json",
+              "value": "{\"legal_name\": \"Local Tester\", \"contact_email\": \"developer@example.org\", \"country\": \"India\", \"founder_story\": \"Building a useful product with a small founding team.\"}"
+            },
+            {
+              "key": "submission_details",
+              "type": "text",
+              "contentType": "application/json",
+              "value": "{\"applicant_confirmation\":true}"
+            },
+            {
+              "key": "evidence_files",
+              "type": "file",
+              "src": null
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Expected HTTP status', function () { pm.response.to.have.status(202); });"
+            ]
+          }
+        }
+      ]
     }
   ]
 }
