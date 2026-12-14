@@ -49,7 +49,7 @@ async def achievements(database: AsyncSession = Depends(get_db_session)):
 
 
 @router.get(
-    "/api/suggestions",
+    "/api/v1/suggestion",
     response_model=SuggestionsResponse,
     operation_id="getSuggestions",
     tags=["Suggestions"],
@@ -134,10 +134,6 @@ async def chats(
         default="created_at"
     ),
     sort_order: Literal["asc", "desc"] = Query(default="desc"),
-    founder_id: uuid.UUID = Query(
-        ...,
-        description="UUID of the active Founder whose Chats should be listed.",
-    ),
     database: AsyncSession = Depends(get_db_session),
 ) -> Response:
     """Delegate the paginated Chat list request to its controller."""
@@ -148,12 +144,11 @@ async def chats(
         limit=limit,
         sort_by=sort_by,
         sort_order=sort_order,
-        founder_id=founder_id,
     )
 
 
 router.add_api_route(
-    "/api/chats",
+    "/api/v1/chats",
     chats,
     methods=["GET"],
     response_model=ChatListResponse,
@@ -167,7 +162,7 @@ router.add_api_route(
         },
         404: {
             "model": ErrorResponse,
-            "description": "Founder not found or inactive",
+            "description": "User not found or inactive",
         },
         500: {
             "model": ErrorResponse,
@@ -180,17 +175,19 @@ router.add_api_route(
 
 async def chat_write(
     payload: ChatCreateOrUpdateRequest,
+    response: Response,
     database: AsyncSession = Depends(get_db_session),
 ) -> Response:
     """Delegate Chat creation and update requests to the controller."""
     return await create_or_update_chat(
         database=database,
         request=payload,
+        response=response,
     )
 
 
 router.add_api_route(
-    "/api/chats",
+    "/api/v1/chats",
     chat_write,
     methods=["POST"],
     response_model=ChatDetailResponse,
@@ -213,7 +210,7 @@ router.add_api_route(
         },
         404: {
             "model": ErrorResponse,
-            "description": "Chat or Founder not found or inactive",
+            "description": "Chat or user not found or inactive",
         },
         500: {
             "model": ErrorResponse,
@@ -225,22 +222,17 @@ router.add_api_route(
 
 async def chat_detail(
     chatId: uuid.UUID,
-    founder_id: uuid.UUID = Query(
-        ...,
-        description="UUID of the active Founder who owns the requested Chat.",
-    ),
     database: AsyncSession = Depends(get_db_session),
 ) -> Response:
     """Delegate the Chat detail request to its controller."""
     return await get_chat_by_id(
         database=database,
         chat_id=chatId,
-        founder_id=founder_id,
     )
 
 
 router.add_api_route(
-    "/api/chats/{chatId}",
+    "/api/v1/chats/{chatId}",
     chat_detail,
     methods=["GET"],
     response_model=ChatDetailResponse,
@@ -278,7 +270,7 @@ async def chat_rename(
 
 
 router.add_api_route(
-    "/api/chats/{chatId}",
+    "/api/v1/chats/{chatId}",
     chat_rename,
     methods=["PATCH"],
     response_model=ChatRenameResponse,
@@ -292,7 +284,7 @@ router.add_api_route(
         },
         404: {
             "model": ErrorResponse,
-            "description": "Chat or Founder not found or inactive",
+            "description": "Chat or user not found or inactive",
         },
         500: {
             "model": ErrorResponse,
@@ -304,22 +296,17 @@ router.add_api_route(
 
 async def chat_delete(
     chatId: uuid.UUID,
-    user_id: uuid.UUID = Query(
-        ...,
-        description="UUID of the active Founder who owns the requested Chat.",
-    ),
     database: AsyncSession = Depends(get_db_session),
 ) -> Response:
     """Delegate the Chat soft-delete request to its controller."""
     return await delete_chat(
         database=database,
         chat_id=chatId,
-        user_id=user_id,
     )
 
 
 router.add_api_route(
-    "/api/chats/{chatId}",
+    "/api/v1/chats/{chatId}",
     chat_delete,
     methods=["DELETE"],
     response_model=ChatDeleteResponse,
@@ -333,7 +320,7 @@ router.add_api_route(
         },
         404: {
             "model": ErrorResponse,
-            "description": "Chat or Founder not found or inactive",
+            "description": "Chat or user not found or inactive",
         },
         500: {
             "model": ErrorResponse,

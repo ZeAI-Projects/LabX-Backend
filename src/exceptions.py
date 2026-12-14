@@ -2,12 +2,12 @@ class DatabaseConnectionError(Exception):
     """Raised only when a database connection is confirmed unavailable."""
 
 
-class FounderAmbiguityError(Exception):
-    """Raised when Founder ownership cannot be resolved safely."""
+class UserAmbiguityError(Exception):
+    """Raised when user ownership cannot be resolved safely."""
 
 
-class InvalidFounderSelectionError(Exception):
-    """Raised when a requested Founder is not an active Founder."""
+class InvalidUserSelectionError(Exception):
+    """Raised when a requested user does not exist or is inactive."""
 
 
 class InvalidChatConversationError(Exception):

@@ -13,7 +13,7 @@ from src.models.chat_write_schemas import (
     SuggestedChatRequest,
 )
 from src.repository import chat_write_repository, roadmap_repository
-from src.service import founder_service
+from src.service import chat_user_service
 
 
 class ChatWriteValidationError(Exception):
@@ -21,11 +21,11 @@ class ChatWriteValidationError(Exception):
 
 
 class ChatNotFoundError(Exception):
-    """Raised when the requested active Chat is not owned by the active Founder."""
+    """Raised when the requested active Chat is not owned by the active user."""
 
 
 class RoadmapNotFoundError(Exception):
-    """Raised when the requested Roadmap is unavailable to the active Founder."""
+    """Raised when the requested Roadmap is unavailable to the active user."""
 
 
 def _ordered_messages(
@@ -140,19 +140,20 @@ def _last_message_timestamp(
 async def create_or_update_chat(
     database: AsyncSession,
     request: ChatCreateOrUpdateRequest,
+    user_id: uuid.UUID,
 ) -> tuple[dict[str, Any], bool]:
     """Create a new Chat or replace an existing Chat conversation."""
-    async with transactional_session(database, operation="POST /api/chats"):
-        founder_id = await founder_service.validate_requested_founder_id(
+    async with transactional_session(database, operation="POST /api/v1/chats"):
+        user_id = await chat_user_service.validate_requested_user_id(
             database=database,
-            founder_id=request.user_id,
+            user_id=user_id,
         )
 
         if isinstance(request, ExistingChatRequest):
             existing_chat = await chat_write_repository.get_owned_active_chat(
                 database=database,
                 chat_id=request.chat_uuid,
-                founder_id=founder_id,
+                user_id=user_id,
             )
             if existing_chat is None:
                 raise ChatNotFoundError()
@@ -167,12 +168,12 @@ async def create_or_update_chat(
                 await _validate_owned_active_roadmap(
                     database=database,
                     roadmap_uuid=roadmap_uuid,
-                    user_id=founder_id,
+                    user_id=user_id,
                 )
             chat = await chat_write_repository.update_chat(
                 database=database,
                 chat_id=request.chat_uuid,
-                founder_id=founder_id,
+                user_id=user_id,
                 chat_name=request.chat_name,
                 context=conversation,
                 last_message_at=_last_message_timestamp(conversation),
@@ -211,7 +212,7 @@ async def create_or_update_chat(
             await _validate_owned_active_roadmap(
                 database=database,
                 roadmap_uuid=roadmap_uuid,
-                user_id=founder_id,
+                user_id=user_id,
             )
 
         if any(
@@ -225,7 +226,7 @@ async def create_or_update_chat(
         chat = await chat_write_repository.insert_chat(
             database=database,
             chat_id=uuid.uuid4(),
-            founder_id=founder_id,
+            user_id=user_id,
             chat_name=chat_name,
             description=description,
             roadmap_uuid=roadmap_uuid,

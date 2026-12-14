@@ -4,7 +4,7 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.repository import chats_repository
-from src.service import founder_service
+from src.service import chat_user_service
 
 
 async def get_chats(
@@ -14,13 +14,13 @@ async def get_chats(
     limit: int,
     sort_by: str,
     sort_order: str,
-    founder_id: uuid.UUID,
+    user_id: uuid.UUID,
 ) -> dict[str, Any]:
     """Calculate the offset and build paginated Chat list data."""
     offset = (page - 1) * limit
-    founder_id = await founder_service.validate_requested_founder_id(
+    user_id = await chat_user_service.validate_requested_user_id(
         database=database,
-        founder_id=founder_id,
+        user_id=user_id,
     )
     chats, total_count = await chats_repository.get_chats(
         database=database,
@@ -29,7 +29,7 @@ async def get_chats(
         limit=limit,
         sort_by=sort_by,
         sort_order=sort_order,
-        founder_id=founder_id,
+        user_id=user_id,
     )
 
     return {

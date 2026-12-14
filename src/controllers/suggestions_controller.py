@@ -23,7 +23,7 @@ async def get_suggestions(database: AsyncSession) -> JSONResponse:
         suggestions = await suggestions_service.get_suggestions(database)
         if not await rollback_session(
             database,
-            operation="GET /api/suggestions read cleanup",
+            operation="GET /api/v1/suggestion read cleanup",
             request_id=request_id,
         ):
             return send_internal_error_response(request_id)
@@ -36,9 +36,9 @@ async def get_suggestions(database: AsyncSession) -> JSONResponse:
     except Exception as exc:
         await rollback_session(
             database,
-            operation="GET /api/suggestions error cleanup",
+            operation="GET /api/v1/suggestion error cleanup",
             request_id=request_id,
             original_exception=exc,
         )
-        log_sanitized_exception(logger, "GET /api/suggestions", request_id, exc)
+        log_sanitized_exception(logger, "GET /api/v1/suggestion", request_id, exc)
         return send_internal_error_response(request_id)

@@ -9,17 +9,17 @@ async def rename_owned_active_chat(
     database: AsyncSession,
     *,
     chat_id: uuid.UUID,
-    founder_id: uuid.UUID,
+    user_id: uuid.UUID,
     chat_name: str,
 ) -> dict[str, Any] | None:
-    """Rename an active Chat owned by the supplied Founder."""
+    """Rename an active Chat owned by the supplied user."""
     result = await database.execute(
         text(
             """
             UPDATE public.chat_sessions
             SET chat_name = :chat_name
             WHERE id = :chat_id
-              AND user_id = :founder_id
+              AND user_id = :user_id
               AND is_active IS TRUE
             RETURNING
                 id AS chat_uuid,
@@ -31,7 +31,7 @@ async def rename_owned_active_chat(
         ),
         {
             "chat_id": chat_id,
-            "founder_id": founder_id,
+            "user_id": user_id,
             "chat_name": chat_name,
         },
     )

@@ -48,7 +48,6 @@ class ChatConversationInputMessage(ChatWriteModel):
 
 
 class ConversationRequest(ChatWriteModel):
-    user_id: uuid.UUID
     chat_conversation: list[ChatConversationInputMessage] = Field(min_length=1)
 
     @field_validator("chat_conversation")

@@ -1,6 +1,6 @@
 # LabX Backend
 
-FastAPI backend for LabX achievements, chat suggestions, and Founder Chats.
+FastAPI backend for LabX achievements, chat suggestions, and Chats.
 
 ## Architecture
 
@@ -43,13 +43,10 @@ FRONTEND_ORIGINS=<optional comma-separated origins>
 `DATABASE_URL` is used by the async SQLAlchemy engine. The configured server key
 is not returned to API clients.
 
-Chat ownership is identified explicitly; these IDs are ownership selectors,
-not authentication credentials. `GET /api/chats` and
-`GET /api/chats/{chatId}` retain the required `founder_id` query parameter.
-Chat creation/update requests include `user_id`, PATCH includes `user_id` in
-its JSON body, and DELETE requires `user_id` as a query parameter. Each ID must
-belong to an existing, active Founder. Roadmaps may only be attached by their
-active owner.
+Chat operations temporarily use the mock user ID in the controller while
+authentication is being integrated. Callers do not provide a user ID. The
+mock user must exist and be active; Chat access is scoped by
+`chat_sessions.user_id`. Suggestions are global and are not filtered by user.
 
 ## Run locally
 
@@ -67,22 +64,21 @@ Existing endpoints:
 
 - `GET /` and `GET /health`
 - `GET /achievements`
-- `GET /api/suggestions`
-- `GET /api/chats`
-- `POST /api/chats`
-- `GET /api/chats/{chatId}`
-- `PATCH /api/chats/{chatId}`
-- `DELETE /api/chats/{chatId}`
+- `GET /api/v1/suggestion`
+- `GET /api/v1/chats`
+- `POST /api/v1/chats`
+- `GET /api/v1/chats/{chatId}`
+- `PATCH /api/v1/chats/{chatId}`
+- `DELETE /api/v1/chats/{chatId}`
 
-Chat operations validate the explicitly supplied active Founder and scope
-changes to that Founder. Suggestions are global and return up to four active
-records. Deleting a Chat is a soft delete.
+Chat operations validate the active mock user and scope access to that user's
+Chats. Suggestions return up to four random active records. Deleting a Chat is
+a soft delete.
 
 Chat write request example:
 
 ```json
 {
-  "user_id": "8e8f55d4-0f9c-4b79-86ea-0f59a4b99ded",
   "chat_type": "new_chat",
   "chat_name": "Planning",
   "description": null,
@@ -99,12 +95,10 @@ Chat write request example:
 ```
 
 `suggested_chat` uses the same fields but requires `chat_name`. The `existing`
-variant uses `chat_type: "existing"`, `chat_uuid`, `chat_name`, `user_id`, and
+variant uses `chat_type: "existing"`, `chat_uuid`, `chat_name`, and
 the complete `chat_conversation`. Its optional `roadmap_uuid` can be set to an
 owned active Roadmap or `null` to clear the association; omitting it preserves
-the current association. PATCH uses
-`{"user_id": "<founder-uuid>", "chat_name": "<new-name>"}`. DELETE uses
-`DELETE /api/chats/{chatId}?user_id=<founder-uuid>`.
+the current association. PATCH uses `{"chat_name": "<new-name>"}`.
 
 ## Manual API verification
 

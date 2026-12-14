@@ -10,9 +10,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 async def get_owned_active_chat(
     database: AsyncSession,
     chat_id: uuid.UUID,
-    founder_id: uuid.UUID,
+    user_id: uuid.UUID,
 ) -> dict[str, Any] | None:
-    """Return an active Chat owned by the supplied Founder for update."""
+    """Return an active Chat owned by the supplied user for update."""
     result = await database.execute(
         text(
             """
@@ -25,12 +25,12 @@ async def get_owned_active_chat(
                 cs.context
             FROM public.chat_sessions AS cs
             WHERE cs.id = :chat_id
-              AND cs.user_id = :founder_id
+              AND cs.user_id = :user_id
               AND cs.is_active IS TRUE
             FOR UPDATE
             """
         ),
-        {"chat_id": chat_id, "founder_id": founder_id},
+        {"chat_id": chat_id, "user_id": user_id},
     )
     row = result.mappings().first()
     return dict(row) if row is not None else None
@@ -40,7 +40,7 @@ async def insert_chat(
     database: AsyncSession,
     *,
     chat_id: uuid.UUID,
-    founder_id: uuid.UUID,
+    user_id: uuid.UUID,
     chat_name: str,
     description: str | None,
     roadmap_uuid: uuid.UUID | None,
@@ -67,7 +67,7 @@ async def insert_chat(
             )
             VALUES (
                 :chat_id,
-                :founder_id,
+                :user_id,
                 :chat_name,
                 :description,
                 CAST(:context AS jsonb),
@@ -75,9 +75,9 @@ async def insert_chat(
                 :last_message_at,
                 TRUE,
                 NOW(),
-                :founder_id,
+                :user_id,
                 NOW(),
-                :founder_id
+                :user_id
             )
             RETURNING
                 id AS chat_uuid,
@@ -89,7 +89,7 @@ async def insert_chat(
         ),
         {
             "chat_id": chat_id,
-            "founder_id": founder_id,
+            "user_id": user_id,
             "chat_name": chat_name,
             "description": description,
             "roadmap_uuid": roadmap_uuid,
@@ -109,7 +109,7 @@ async def update_chat(
     database: AsyncSession,
     *,
     chat_id: uuid.UUID,
-    founder_id: uuid.UUID,
+    user_id: uuid.UUID,
     chat_name: str,
     context: list[dict[str, Any]],
     last_message_at: datetime,
@@ -120,7 +120,7 @@ async def update_chat(
     roadmap_update = "roadmap_id = :roadmap_uuid," if update_roadmap else ""
     parameters: dict[str, Any] = {
         "chat_id": chat_id,
-        "founder_id": founder_id,
+        "user_id": user_id,
         "chat_name": chat_name,
         "context": json.dumps(context),
         "last_message_at": last_message_at,
@@ -137,9 +137,9 @@ async def update_chat(
                 last_message_at = :last_message_at,
                 {roadmap_update}
                 modified_at = NOW(),
-                modified_by = :founder_id
+                modified_by = :user_id
             WHERE id = :chat_id
-              AND user_id = :founder_id
+              AND user_id = :user_id
               AND is_active IS TRUE
             RETURNING
                 id AS chat_uuid,

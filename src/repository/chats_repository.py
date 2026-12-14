@@ -12,21 +12,20 @@ async def get_chats(
     limit: int,
     sort_by: str,
     sort_order: str,
-    founder_id: uuid.UUID,
+    user_id: uuid.UUID,
 ) -> tuple[list[dict[str, Any]], int]:
-    """Fetch active Founder Chat summaries and their matching total count."""
+    """Fetch active user Chat summaries and their matching total count."""
     from_where = """
         FROM public.chat_sessions AS cs
         JOIN public.users AS u ON u.id = cs.user_id
-        WHERE u.role = 'FOUNDER'
-          AND u.is_active IS TRUE
+        WHERE u.is_active IS TRUE
           AND cs.is_active IS TRUE
     """
-    from_where += "\n          AND cs.user_id = :founder_id"
+    from_where += "\n          AND cs.user_id = :user_id"
     parameters: dict[str, Any] = {
         "limit": limit,
         "offset": offset,
-        "founder_id": founder_id,
+        "user_id": user_id,
     }
 
     if search and search.strip():

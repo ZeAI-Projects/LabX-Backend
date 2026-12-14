@@ -7,10 +7,11 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from database import get_session_request_id, rollback_session
+from src.controllers.mock_identity import MOCK_USER_ID
 from src.exceptions import (
     DatabaseConnectionError,
     InvalidChatConversationError,
-    InvalidFounderSelectionError,
+    InvalidUserSelectionError,
 )
 from src.service import chat_detail_service
 from src.utils.helper_utils import log_sanitized_exception, send_api_response
@@ -21,7 +22,6 @@ logger = logging.getLogger(__name__)
 async def get_chat_by_id(
     database: AsyncSession,
     chat_id: uuid.UUID,
-    founder_id: uuid.UUID,
 ) -> JSONResponse:
     """Handle a Chat detail request and map expected failures to API responses."""
     request_id = get_session_request_id(database)
@@ -29,11 +29,11 @@ async def get_chat_by_id(
         chat = await chat_detail_service.get_chat_by_id(
             database=database,
             chat_id=chat_id,
-            founder_id=founder_id,
+            user_id=MOCK_USER_ID,
         )
         if not await rollback_session(
             database,
-            operation="GET /api/chats/{chatId} read cleanup",
+            operation="GET /api/v1/chats/{chatId} read cleanup",
             request_id=request_id,
         ):
             return send_api_response(
@@ -55,28 +55,28 @@ async def get_chat_by_id(
             data={"chats": jsonable_encoder(chat)},
             request_id=request_id,
         )
-    except InvalidFounderSelectionError as exc:
+    except InvalidUserSelectionError as exc:
         await rollback_session(
             database,
-            operation="GET /api/chats/{chatId} invalid Founder cleanup",
+            operation="GET /api/v1/chats/{chatId} invalid user cleanup",
             request_id=request_id,
             original_exception=exc,
         )
         return send_api_response(
             status_code=status.HTTP_404_NOT_FOUND,
             message="Not Found",
-            error="The requested Founder was not found or is inactive.",
+            error="The requested user was not found or is inactive.",
             request_id=request_id,
         )
     except DatabaseConnectionError as exc:
         await rollback_session(
             database,
-            operation="GET /api/chats/{chatId} database error cleanup",
+            operation="GET /api/v1/chats/{chatId} database error cleanup",
             request_id=request_id,
             original_exception=exc,
         )
         log_sanitized_exception(
-            logger, "GET /api/chats/{chatId} database failure", request_id, exc
+            logger, "GET /api/v1/chats/{chatId} database failure", request_id, exc
         )
         return send_api_response(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -87,12 +87,12 @@ async def get_chat_by_id(
     except InvalidChatConversationError as exc:
         await rollback_session(
             database,
-            operation="GET /api/chats/{chatId} invalid data cleanup",
+            operation="GET /api/v1/chats/{chatId} invalid data cleanup",
             request_id=request_id,
             original_exception=exc,
         )
         log_sanitized_exception(
-            logger, "GET /api/chats/{chatId} invalid persisted data", request_id, exc
+            logger, "GET /api/v1/chats/{chatId} invalid persisted data", request_id, exc
         )
         return send_api_response(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -103,11 +103,11 @@ async def get_chat_by_id(
     except Exception as exc:
         await rollback_session(
             database,
-            operation="GET /api/chats/{chatId} error cleanup",
+            operation="GET /api/v1/chats/{chatId} error cleanup",
             request_id=request_id,
             original_exception=exc,
         )
-        log_sanitized_exception(logger, "GET /api/chats/{chatId}", request_id, exc)
+        log_sanitized_exception(logger, "GET /api/v1/chats/{chatId}", request_id, exc)
         return send_api_response(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             message="Internal Server Error",

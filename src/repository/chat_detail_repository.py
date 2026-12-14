@@ -106,9 +106,9 @@ def _parse_conversation(context: Any) -> list[dict[str, Any]]:
 async def get_chat_by_id(
     database: AsyncSession,
     chat_id: uuid.UUID,
-    founder_id: uuid.UUID,
+    user_id: uuid.UUID,
 ) -> dict[str, Any] | None:
-    """Fetch an active Founder Chat and parse its stored conversation."""
+    """Fetch an active user Chat and parse its stored conversation."""
     query = text(
         """
         SELECT
@@ -122,15 +122,14 @@ async def get_chat_by_id(
         JOIN public.users AS u ON u.id = cs.user_id
         WHERE cs.id = :chat_id
           AND cs.is_active IS TRUE
-          AND u.role = 'FOUNDER'
           AND u.is_active IS TRUE
-          AND cs.user_id = :founder_id
+          AND cs.user_id = :user_id
         """
     )
     try:
         result = await database.execute(
             query,
-            {"chat_id": chat_id, "founder_id": founder_id},
+            {"chat_id": chat_id, "user_id": user_id},
         )
     except Exception as exc:
         from sqlalchemy.exc import InterfaceError, OperationalError, TimeoutError
