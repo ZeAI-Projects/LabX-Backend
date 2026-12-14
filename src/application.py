@@ -66,7 +66,7 @@ def configure_openapi(app: FastAPI) -> None:
 
 def create_app() -> FastAPI:
     """Build the app without database connections, migrations, or external requests."""
-    app = FastAPI(title="LabX Profile & Founder Passport APIs", version="1.1.0")
+    app = FastAPI(title="LabX Profile, Founder Passport & Leaderboard APIs", version="1.2.0")
     app.include_router(router)
     app.add_exception_handler(ApiError, api_error_handler)
     app.add_exception_handler(RequestValidationError, validation_error_handler)

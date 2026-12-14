@@ -52,3 +52,9 @@ shape or Passport request format must update. Legacy ZIP routes keep their paths
   is mocked in integration tests; live Auth, Storage and deployment database access are not exercised by default.
 
 Generated `/docs` describes the implemented ER-supported request subset. The supplied YAML and ER remain intact.
+
+## Leaderboard
+
+The single `GET /api/v1/leaderboard` operation now supports Global/Domain LabX and LabX Pulse using the
+same application structure and authentication. Its string-status envelope, filtered KPI omission, query
+validation and ranking rules follow the unified operation. See [leaderboard mappings and conventions](leaderboard.md).

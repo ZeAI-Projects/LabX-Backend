@@ -121,16 +121,17 @@ async def related(sessions, identity):
                 ),
                 Roadmap(id=other_roadmap, user_id=other, domain_id=domain, roadmap_name="Private project"),
                 Achievement(id=achievement, achievement_name="First Steps", description="First milestone"),
-                MissionSubmission(
-                    id=uuid4(),
-                    roadmap_id=roadmap,
-                    mission_id=uuid4(),
-                    user_id=identity.id,
-                    ai_assessment_status="APPROVED",
-                ),
             ]
         )
+        # These projections have no ORM relationships; persist parents before children.
         await session.flush()
+        session.add(MissionSubmission(
+            id=uuid4(),
+            roadmap_id=roadmap,
+            mission_id=uuid4(),
+            user_id=identity.id,
+            ai_assessment_status="APPROVED",
+        ))
         session.add(UserAchievement(user_id=identity.id, achievement_id=achievement))
     return {"other": other, "roadmap": roadmap, "other_roadmap": other_roadmap}
 

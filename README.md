@@ -1,6 +1,6 @@
-# LabX Profile backend
+# LabX Profile, Passport and Leaderboard backend
 
-FastAPI + async SQLAlchemy implementation of the **Profile and Founder Passport** operations in
+FastAPI + async SQLAlchemy implementation of the **Profile, Founder Passport and Leaderboard** operations in
 [openapi (3).yaml](<openapi (3).yaml>), using the existing tables in
 [Labx ER 1.13.puml](<Labx ER 1.13.puml>). The five routes from `LabX-Backend-main.zip` are retained.
 The supplied ER and OpenAPI files are unchanged. Other modules in the unified spec are outside this backend's scope.
@@ -22,7 +22,7 @@ IPv4. Copy both its host and username from **Connect**. Percent-encode passwords
 
 - Swagger: http://localhost:8080/docs
 - Health: http://localhost:8080/health
-- Profile/Passport base: http://localhost:8080/api/v1
+- API base: http://localhost:8080/api/v1
 
 To use the spec's example port, run:
 
@@ -42,11 +42,12 @@ src/routes/routes.py            Router composition
 src/routes/legacy.py             Five original ZIP routes
 src/routes/profiles.py           Profile route declarations
 src/routes/passports.py          Passport route declarations
+src/routes/leaderboard.py        Single leaderboard route for all four modes
 src/controllers/                HTTP parsing, authentication dependencies, response envelopes
 src/service/                    Business rules and transactions; pure response views
 src/repository/                 SQL queries and owner locking
 src/models/                     Separate ER models and request/response schemas
-src/validators/                 Legacy employee query validation
+src/validators/                 Employee and leaderboard query validation
 src/utils/                      Shared errors and UTC conversion
 migrations/                     Existing-schema compatibility checks
 tests/                         Isolated API, contract and integration tests
@@ -66,6 +67,7 @@ installer. Public response schemas are separate from database models.
 | PUT | `/api/v1/profiles` | Partial profile edit using JSON or multipart |
 | GET | `/api/v1/founder-passport` | Own Passport card, saved application, evidence download links and timeline |
 | POST | `/api/v1/founder-passport` | Multipart `type=draft` returns 200; `type=submit` returns 202 |
+| GET | `/api/v1/leaderboard` | Global/Domain LabX and LabX Pulse, search, filters and overview KPIs |
 | GET | `/` | Original welcome message |
 | GET | `/health` | Original health response; does not check the database |
 | GET | `/achievements` | Original achievement listing |
@@ -118,7 +120,7 @@ This API does not issue Passports or set `users.has_founder_passport`.
 
 ## Authentication and local Postman testing
 
-With `AUTH_ENABLED=true`, all four feature operations require a Supabase user access token. Supabase verifies
+With `AUTH_ENABLED=true`, all five feature operations require a Supabase user access token. Supabase verifies
 that token; the verified ID must match an active founder in `users`. Configure `SUPABASE_URL` with the project
 root and `SUPABASE_PUBLISHABLE_KEY`. Database access needs an appropriate role/RLS policy.
 
@@ -131,7 +133,8 @@ DEV_USER_ID=11111111-1111-4111-8111-111111111111
 DEV_USER_EMAIL=developer@example.org
 ```
 
-The example UUID is a placeholder, not a seeded account. Unknown IDs return 404. In this mode all requests act
+The example UUID is a placeholder, not a seeded account. Unknown IDs return 404 for Profile/Passport and 401
+for Leaderboard, following their respective contracts. In this mode all requests act
 as that founder, tokens do not change identity, and Swagger omits bearer authentication. The server binds to
 127.0.0.1. Disabling authentication requires explicit development/test mode and a configured UUID/email.
 Use `APP_ENV=production` and `AUTH_ENABLED=true` when deploying.
@@ -139,6 +142,11 @@ Use `APP_ENV=production` and `AUTH_ENABLED=true` when deploying.
 Import [the local Postman collection](examples/LabX-Profile-Local.postman_collection.json). It includes health,
 profile save/read, Passport draft/read, and submission. For submission select an evidence file in the file part.
 The collection writes the sample profile name and draft details to the configured founder.
+
+For Leaderboard, import [the read-only Postman collection](examples/LabX-Leaderboard.postman_collection.json).
+It includes all four modes, search, combined stage/level filters, and two expected 400 cases. It defaults to
+local no-auth mode; for authenticated testing set the collection Authorization to Bearer Token with a valid
+founder access token. See [leaderboard behavior and ER mappings](docs/leaderboard.md).
 
 ## Storage
 
@@ -160,9 +168,10 @@ for multipart; each multipart JSON part is limited to 64 KiB.
 ## Schema checks and tests
 
 Install the existing ER 1.13 schema separately. This backend needs `users`, `domains`, `roadmaps`, `stages`,
-`levels`, `level_progress`, `roadmap_details`, `mission_submissions`, `achievements`, `user_achievements`,
-and `founder_passports`. `python -m alembic upgrade head` checks the required columns and records revisions;
-it does not create or alter application tables. Neither revision drops older `user_profiles` data.
+`levels`, `level_progress`, `roadmap_details`, `mission_submissions`, `user_quests`, `achievements`,
+`user_achievements`, and `founder_passports`. `python -m alembic upgrade head` checks the required columns
+and records revisions; it does not create or alter application tables. No revision drops older `user_profiles`
+data. Revision 0003 checks the additional existing activity columns required by Pulse.
 
 ```powershell
 .\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
@@ -171,5 +180,7 @@ it does not create or alter application tables. Neither revision drops older `us
 ```
 
 Tests use an isolated in-memory SQLite database, mocked Auth/Storage, and the supplied unified YAML for response
-validation. Optional PostgreSQL coverage uses `LABX_TEST_DATABASE_URL` with a dedicated database named
-`labx_test_*`; tests create and remove their own schema. Never point that setting at application data.
+validation. Leaderboard HTTP tests mock the repository; its SQL requires PostgreSQL. Optional PostgreSQL
+coverage uses `LABX_TEST_DATABASE_URL` with a dedicated database named `labx_test_*`; Profile/Passport tests
+create and remove their own schema, and leaderboard SQL tests use connection-local temporary tables. Never
+point that setting at application data.

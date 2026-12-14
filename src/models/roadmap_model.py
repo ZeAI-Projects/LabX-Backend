@@ -1,8 +1,9 @@
 """Existing roadmap tables projected for profile progress and project selection."""
 
+from datetime import datetime
 from uuid import UUID, uuid4
 
-from sqlalchemy import Boolean, ForeignKey, Integer, String, Text, Uuid
+from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text, Uuid
 from sqlalchemy.orm import Mapped, mapped_column
 
 from database import base
@@ -33,7 +34,7 @@ class Roadmap(AuditColumns, base):
 
 
 class MissionSubmission(base):
-    """Read-only projection used solely for the completed-missions count."""
+    """Read-only projection for completed missions and leaderboard activity dates."""
 
     __tablename__ = "mission_submissions"
 
@@ -42,6 +43,8 @@ class MissionSubmission(base):
     mission_id: Mapped[UUID] = mapped_column(Uuid)
     user_id: Mapped[UUID] = mapped_column(Uuid)
     ai_assessment_status: Mapped[str | None] = mapped_column(ER_ENUM)
+    submitted_at: Mapped[datetime | None] = mapped_column(DateTime)
+    ai_assessed_at: Mapped[datetime | None] = mapped_column(DateTime)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
 
 
