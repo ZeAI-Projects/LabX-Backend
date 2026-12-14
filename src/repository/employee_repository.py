@@ -1,9 +1,12 @@
+import logging
 import uuid
 
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.models.employee_model import Employee
+
+logger = logging.getLogger(__name__)
 
 
 async def get_all_employees(
@@ -43,7 +46,7 @@ async def get_all_employees(
         result = await database.execute(query)
         return result.scalars().all()
     except Exception as exc:
-        print(f"Repository error: {str(exc)}")
+        logger.exception("Failed to fetch employees")
         raise RuntimeError(f"Repository error while fetching employees: {str(exc)}") from exc
 
 
@@ -56,5 +59,5 @@ async def get_employee_by_id(
         result = await database.execute(query)
         return result.scalars().first()
     except Exception as exc:
-        print(f"Repository error: {str(exc)}")
+        logger.exception("Failed to fetch employee by ID")
         raise RuntimeError(f"Repository error while fetching employee: {str(exc)}") from exc

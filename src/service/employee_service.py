@@ -1,8 +1,11 @@
+import logging
 import uuid
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.repository import employee_repository
+
+logger = logging.getLogger(__name__)
 
 
 async def get_employees(
@@ -23,7 +26,7 @@ async def get_employees(
             sort_column=sort_column,
         )
     except Exception as exc:
-        print(f"Service error: {str(exc)}")
+        logger.exception("Failed to fetch employees")
         raise RuntimeError(f"Error fetching employees: {str(exc)}") from exc
 
 
@@ -37,5 +40,5 @@ async def get_employee_by_id(
             employee_id
         )
     except Exception as exc:
-        print(f"Service error: {str(exc)}")
+        logger.exception("Failed to fetch employee by ID")
         raise RuntimeError(f"Error fetching employee: {str(exc)}") from exc

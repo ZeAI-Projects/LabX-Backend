@@ -1,5 +1,4 @@
-import uuid
-
+import logging
 import uuid
 
 from fastapi import Request, status
@@ -9,6 +8,8 @@ from src.models.schemas import EmployeeResponse
 from src.service import employee_service
 from src.utils.helper_utils import send_response
 from src.validators.employee_validations import validate_employee_list_params
+
+logger = logging.getLogger(__name__)
 
 
 async def get_employee_details(request: Request, database: AsyncSession):
@@ -46,7 +47,7 @@ async def get_employee_details(request: Request, database: AsyncSession):
             data=serialized_employees,
         )
     except Exception as exc:
-        print(f"Controller error: {str(exc)}")
+        logger.exception("Failed to fetch employee details")
         return send_response(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             status_message=f"Internal server error: {str(exc)}",
@@ -72,7 +73,7 @@ async def get_employee_detail_by_id(employee_id: uuid.UUID, database: AsyncSessi
             data=serialized_employee,
         )
     except Exception as exc:
-        print(f"Controller error: {str(exc)}")
+        logger.exception("Failed to fetch employee by ID")
         return send_response(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             status_message=f"Internal server error: {str(exc)}",
