@@ -38,28 +38,26 @@ Omit `--reload` in deployment. Configure `FRONTEND_ORIGINS` as a comma-separated
 ## Structure
 
 ```text
-main.py                         ASGI entry point
-src/application.py              App factory, middleware, exception handlers, Swagger
-src/routes/routes.py            Router composition
-src/routes/legacy.py             Five original ZIP routes
-src/routes/profiles.py           Profile route declarations
-src/routes/passports.py          Passport route declarations
-src/routes/leaderboard.py        Single leaderboard route for all four modes
-src/routes/filters.py            Shared filter options for all four screens
-src/controllers/                HTTP parsing, authentication dependencies, response envelopes
-src/service/                    Business rules and transactions; pure response views
-src/repository/                 SQL queries and owner locking
-src/models/                     Separate ER models and request/response schemas
-src/validators/                 Employee and leaderboard query validation
-src/utils/                      Shared errors and UTC conversion
+main.py                         App initialization, router and exception-handler registration
+config.py                       Environment-based application settings
+database/database.py            Async database connection and session dependency
+src/routes/routes.py            All route declarations and HTTP dependencies
+src/controller/                 Thin HTTP handlers and response envelopes
+src/service/                    Function-based business rules and transaction coordination
+src/repository/                 Function-based SQL queries, persistence and owner locking
+src/models/                     ER models, request/response schemas and upload value objects
+src/validators/validator.py      Feature validation plus shared query and upload checks
+src/utils/                      Body parsing, response mapping, errors, dates and OpenAPI helpers
 migrations/                     Existing-schema compatibility checks
-tests/                         Isolated API, contract and integration tests
+tests/                          Isolated unit, API, contract and database tests
 ```
 
-Requests flow through **route -> controller -> service -> repository -> database**. Profile and Passport
-have separate services and repositories. They share founder access checks, owner locking, project queries,
-body parsing and storage handling. ORM models are projections of existing ER tables, not a complete schema
-installer. Public response schemas are separate from database models.
+Requests flow through **route -> controller -> service -> repository -> database**, following the supplied
+folder template (`src/controller/`, `database/database.py`, and `src/validators/validator.py`). All six feature operations
+use module-level controller, service and repository functions. Profile and Passport share founder access
+checks, owner locking, project queries, body parsing and storage handling. ORM models are projections of
+existing ER tables, not a complete schema installer. Public response schemas are separate from database models.
+See [API structure and responsibilities](docs/api-structure.md) for the endpoint-to-module mapping.
 
 ## Endpoints
 
@@ -124,7 +122,7 @@ This API does not issue Passports or set `users.has_founder_passport`.
 
 ## Authentication and local Postman testing
 
-With `AUTH_ENABLED=true`, all five feature operations require a Supabase user access token. Supabase verifies
+With `AUTH_ENABLED=true`, all six feature operations require a Supabase user access token. Supabase verifies
 that token; the verified ID must match an active founder in `users`. Configure `SUPABASE_URL` with the project
 root and `SUPABASE_PUBLISHABLE_KEY`. Database access needs an appropriate role/RLS policy.
 
@@ -146,6 +144,11 @@ Use `APP_ENV=production` and `AUTH_ENABLED=true` when deploying.
 Import [the local Postman collection](examples/LabX-Profile-Local.postman_collection.json). It includes health,
 profile save/read, Passport draft/read, and submission. For submission select an evidence file in the file part.
 The collection writes the sample profile name and draft details to the configured founder.
+
+For the supplied Sriram and Deshikh accounts, use the [six-API Postman pack](examples/postman-six-apis/README.md)
+or [download its ZIP](examples/LabX-Six-APIs-Postman.zip). It includes 32 read-only Profile, Founder Passport,
+Leaderboard and Filter requests, two account environments, and a separate collection with 11 manual requests
+for Profile edits and Passport draft/submission workflows. The guide includes the local server launch commands.
 
 For Leaderboard, import [the read-only Postman collection](examples/LabX-Leaderboard.postman_collection.json).
 It includes all four modes, search, combined stage/level filters, and two expected 400 cases. It defaults to

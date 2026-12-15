@@ -10,7 +10,7 @@ from pydantic import ValidationError
 from sqlalchemy import Boolean, Column, MetaData, String, Table, Text, Uuid, inspect, text
 
 from config import Settings, get_settings
-from database import base
+from database.database import base
 from src.models.filter_model import Guild, GuildUser
 from tests.test_filters import validate_response
 

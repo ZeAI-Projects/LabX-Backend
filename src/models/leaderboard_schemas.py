@@ -8,7 +8,7 @@ from pydantic import AfterValidator, BaseModel, BeforeValidator, ConfigDict, Fie
 from src.models.common_schemas import ErrorDetail as ErrorDetail
 from src.models.common_schemas import ErrorInfo as ErrorInfo
 from src.models.common_schemas import GeneralErrorResponse, ResponseMetadata
-from src.validators.leaderboard_validations import (
+from src.validators.validator import (
     clean_search,
     unique_domains,
     validate_level,

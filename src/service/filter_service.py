@@ -24,41 +24,29 @@ from src.models.filter_schemas import (
     StageFilterOption,
 )
 from src.repository import filter_repository as repository
-from src.repository.founder_repository import FounderRepository
-from src.service import filter_options as choices
-
-
-class FounderNotFound(Exception):
-    """The verified account is not an active founder."""
-
-
-class InvalidFilterQuery(Exception):
-    """A validly parsed query does not refer to the caller's permitted choices."""
-
-    def __init__(self, field: str, reason: str):
-        super().__init__(reason)
-        self.field = field
-        self.reason = reason
+from src.repository import founder_repository
+from src.utils import filter_utils as choices
+from src.utils.api_errors import FounderNotFound
+from src.validators.validator import validate_filter_domains, validate_filter_user
 
 
 async def get_filter_options(
-    database: AsyncSession, user_id: UUID, query: FilterQuery,
+    database: AsyncSession,
+    user_id: UUID,
+    query: FilterQuery,
 ) -> FilterOptionsData:
     """Apply query restrictions only to leaderboard level options."""
-    if query.user_uuid is not None and query.user_uuid != user_id:
-        raise InvalidFilterQuery("user_uuid", "Must match the authenticated founder.")
-    user = await FounderRepository(database).get_user(user_id)
+    validate_filter_user(query.user_uuid, user_id)
+    user = await founder_repository.get_user(database, user_id)
     if user is None or not user.is_active or user.role != "FOUNDER":
         raise FounderNotFound
 
     roadmaps = await repository.get_roadmaps(database, user_id)
     domain_names = {row.domain_id: row.domain_name for row in roadmaps}
     eligible_domains = {
-        row.domain_id for row in roadmaps
-        if row.owner_id == user_id and user.assessment_completed
+        row.domain_id for row in roadmaps if row.owner_id == user_id and user.assessment_completed
     }
-    if query.domain and not set(query.domain).issubset(eligible_domains):
-        raise InvalidFilterQuery("domain", "Select only eligible assessed-roadmap domains.")
+    validate_filter_domains(query.domain, eligible_domains)
     selected_domains = query.domain
     if selected_domains is None and query.leaderboard_scope == "domain":
         selected_domains = sorted(eligible_domains)
@@ -84,7 +72,8 @@ async def get_filter_options(
         my_roadmap_status=choices.roadmap_statuses(),
         domains=[DomainFilterOption(id=key, domain_name=domain_names[key]) for key in ordered_domains],
         joined_member_status=[FilterStatusOption(id="member-status-approved", status="Approved")]
-        if any(row.is_member for row in roadmaps) else [],
+        if any(row.is_member for row in roadmaps)
+        else [],
         projects=[ProjectFilterOption(uuid=row.id, roadmap_name=row.name) for row in roadmaps],
         role=[RoleFilterOption(uuid=role.id, role=role.member_type_name) for role in roles],
         founders=[
@@ -94,14 +83,20 @@ async def get_filter_options(
         # ER 1.13 contains no sent join-request relation. No synthetic requests/statuses.
         sent_request_status=[],
         stages=[StageFilterOption(stage_uuid=stage.id, stage=stage.stage_name) for stage in stages],
-        levels=[LevelFilterOption(level_uuid=level.id, level=f"Level {level.level_order}") for level in levels],
+        levels=[
+            LevelFilterOption(level_uuid=level.id, level=f"Level {level.level_order}") for level in levels
+        ],
         events=EventFilterOptions(
-            categories=choices.label_options(categories), formats=choices.label_options(formats),
-            locations=choices.label_options(locations), sort_options=choices.options(choices.EVENT_SORTS),
+            categories=choices.label_options(categories),
+            formats=choices.label_options(formats),
+            locations=choices.label_options(locations),
+            sort_options=choices.options(choices.EVENT_SORTS),
             eligibility=choices.options((("eligible_for_my_role", "Eligible for my role"),)),
             fee=choices.label_options(("Free", "Paid")),
             prizes_and_benefits=choices.options((("with_prizes_or_benefits", "With prizes or benefits"),)),
-            sponsorship=choices.options((("sponsored", "Sponsored only"), ("not_sponsored", "Not sponsored"))),
+            sponsorship=choices.options(
+                (("sponsored", "Sponsored only"), ("not_sponsored", "Not sponsored"))
+            ),
         ),
         achievements=AchievementFilterOptions(
             statuses=choices.label_options(("Unearned", "Earned")),
@@ -117,9 +112,15 @@ async def get_filter_options(
             scopes=choices.options((("global", "Global"), ("domain", "Domain"))),
             domains=[
                 LeaderboardDomainFilterOption(value=key, label=domain_names[key])
-                for key in ordered_domains if key in eligible_domains
+                for key in ordered_domains
+                if key in eligible_domains
             ],
-            stages=choices.label_options(name for name in choices.LEADERBOARD_STAGES if name in active_stage_names),
-            levels=[LeaderboardLevelFilterOption(value=value, label=f"Level {value}") for value in leaderboard_levels],
+            stages=choices.label_options(
+                name for name in choices.LEADERBOARD_STAGES if name in active_stage_names
+            ),
+            levels=[
+                LeaderboardLevelFilterOption(value=value, label=f"Level {value}")
+                for value in leaderboard_levels
+            ],
         ),
     )

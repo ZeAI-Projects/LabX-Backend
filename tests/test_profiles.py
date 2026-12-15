@@ -12,15 +12,16 @@ import pytest
 import yaml
 from sqlalchemy import inspect, select
 
-from database import base
+from database.database import base
 from main import app
 from src.models.passport_model import FounderPassport
 from src.models.profile_model import User
 from src.models.roadmap_model import Level, LevelProgress, MissionSubmission, RoadmapDetail, Stage
-from src.repository.founder_repository import FounderRepository
+from src.repository import founder_repository
 from src.service.auth_service import AuthenticatedUser, get_current_user
-from src.service.storage_service import MIB, StorageService
+from src.service.storage_service import StorageService
 from src.utils.api_errors import ApiError
+from src.validators.validator import MIB
 
 PDF = ("evidence_files", ("evidence.pdf", b"%PDF-example", "application/pdf"))
 JPEG = ("avatar_image", ("avatar.jpg", b"\xff\xd8\xffexample", "image/jpeg"))
@@ -428,7 +429,7 @@ async def test_database_failure_compensates_uploads_and_hides_details(client, mo
     async def fail(repository):
         raise RuntimeError("private database password SQL diagnostic")
 
-    monkeypatch.setattr(FounderRepository, "flush", fail)
+    monkeypatch.setattr(founder_repository, "flush", fail)
     if route == "profile":
         response = await client.put("/api/v1/profiles", files=parts(profile={}) + [JPEG])
     else:

@@ -4,6 +4,7 @@ Run: .\.venv\Scripts\python.exe -m pytest tests/test_get_profile_unit.py -v
 """
 
 from datetime import datetime, timezone
+from types import SimpleNamespace
 from unittest.mock import Mock, create_autospec
 from uuid import uuid4
 
@@ -11,14 +12,13 @@ import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.models.profile_model import Achievement, User
-from src.repository.profile_repository import ProfileRepository
-from src.service.profile_service import ProfileService
-from src.service.storage_service import StorageService
+from src.repository import founder_repository, profile_repository
+from src.service import profile_service
 from src.utils.api_errors import ApiError
 
 
 @pytest.fixture
-def profile_unit(identity):
+def profile_unit(identity, monkeypatch):
     """Replace database queries with controlled asynchronous mock results."""
     owner = User(
         id=identity.id,
@@ -31,24 +31,31 @@ def profile_unit(identity):
         has_founder_passport=False,
         labx_points=0,
     )
-    repository = create_autospec(ProfileRepository, instance=True)
+    repository = SimpleNamespace()
+    for module, names in (
+        (founder_repository, ("get_user", "get_projects")),
+        (profile_repository, ("get_achievements", "completed_missions", "project_progress")),
+    ):
+        for name in names:
+            query = create_autospec(getattr(module, name))
+            monkeypatch.setattr(module, name, query)
+            setattr(repository, name, query)
     repository.get_user.return_value = owner
     repository.get_projects.return_value = []
     repository.get_achievements.return_value = []
     repository.completed_missions.return_value = 0
     repository.project_progress.return_value = {}
 
-    service = ProfileService(Mock(spec=AsyncSession), storage=Mock(spec=StorageService))
-    service.repository = repository
-    return service, repository, owner
+    database = Mock(spec=AsyncSession)
+    return database, repository, owner
 
 
 async def test_get_own_profile_returns_identity_and_empty_activity(profile_unit, identity):
     # Arrange: the fixture supplies an existing founder with no activity.
-    service, repository, owner = profile_unit
+    database, repository, owner = profile_unit
 
     # Act: call the business logic used by GET /api/v1/profiles.
-    result = await service.read(identity)
+    result = await profile_service.get_profile(database, identity)
 
     # Assert: verify the result, including the private email in the owner view.
     assert result.profileType == "SELF"
@@ -63,11 +70,11 @@ async def test_get_own_profile_returns_identity_and_empty_activity(profile_unit,
     }
     assert result.overview.project_progression == []
     assert result.profile_details.profile_completion_percent is None
-    repository.get_user.assert_awaited_once_with(identity.id)
+    repository.get_user.assert_awaited_once_with(database, identity.id)
 
 
 async def test_get_profile_reports_totals_and_only_two_newest_projects(profile_unit, identity):
-    service, repository, owner = profile_unit
+    database, repository, owner = profile_unit
     owner.labx_points = 120
     project_ids = [uuid4() for _ in range(3)]
     repository.get_projects.return_value = [
@@ -83,7 +90,7 @@ async def test_get_profile_reports_totals_and_only_two_newest_projects(profile_u
     repository.get_achievements.return_value = [(achievement, awarded_at)]
     repository.completed_missions.return_value = 4
 
-    result = await service.read(identity)
+    result = await profile_service.get_profile(database, identity)
 
     assert result.overview.kpi.model_dump() == {
         "projects_count": 3,
@@ -99,7 +106,7 @@ async def test_get_profile_reports_totals_and_only_two_newest_projects(profile_u
 
 @pytest.mark.parametrize("select_own_id", [False, True], ids=["another-founder", "explicit-own-id"])
 async def test_selected_profile_redacts_private_fields(profile_unit, identity, select_own_id):
-    service, repository, owner = profile_unit
+    database, repository, owner = profile_unit
     target_id = identity.id if select_own_id else uuid4()
     target = User(
         id=target_id,
@@ -113,7 +120,7 @@ async def test_selected_profile_redacts_private_fields(profile_unit, identity, s
     )
     repository.get_user.side_effect = [owner, target]
 
-    result = await service.read(identity, profile_id=target_id)
+    result = await profile_service.get_profile(database, identity, profile_id=target_id)
 
     assert result.profileType == "OTHER"
     assert result.profile_details.user_uuid == target_id
@@ -128,44 +135,44 @@ async def test_selected_profile_redacts_private_fields(profile_unit, identity, s
 
 
 async def test_missing_signed_in_founder_returns_404(profile_unit, identity):
-    service, repository, _ = profile_unit
+    database, repository, _ = profile_unit
     repository.get_user.return_value = None
 
     with pytest.raises(ApiError) as error:
-        await service.read(identity)
+        await profile_service.get_profile(database, identity)
 
     assert error.value.status == 404
     repository.get_projects.assert_not_awaited()
 
 
 async def test_missing_selected_founder_returns_404(profile_unit, identity):
-    service, repository, owner = profile_unit
+    database, repository, owner = profile_unit
     repository.get_user.side_effect = [owner, None]
 
     with pytest.raises(ApiError) as error:
-        await service.read(identity, profile_id=uuid4())
+        await profile_service.get_profile(database, identity, profile_id=uuid4())
 
     assert error.value.status == 404
 
 
 @pytest.mark.parametrize("role,is_active", [("FOUNDER", False), ("MENTOR", True), ("INVESTOR", True)])
 async def test_inactive_or_nonfounder_caller_returns_403(profile_unit, identity, role, is_active):
-    service, repository, owner = profile_unit
+    database, repository, owner = profile_unit
     owner.role, owner.is_active = role, is_active
 
     with pytest.raises(ApiError) as error:
-        await service.read(identity)
+        await profile_service.get_profile(database, identity)
 
     assert error.value.status == 403
     repository.get_projects.assert_not_awaited()
 
 
 async def test_inactive_selected_founder_returns_403(profile_unit, identity):
-    service, repository, owner = profile_unit
+    database, repository, owner = profile_unit
     target = User(id=uuid4(), role="FOUNDER", is_active=False)
     repository.get_user.side_effect = [owner, target]
 
     with pytest.raises(ApiError) as error:
-        await service.read(identity, profile_id=target.id)
+        await profile_service.get_profile(database, identity, profile_id=target.id)
 
     assert error.value.status == 403

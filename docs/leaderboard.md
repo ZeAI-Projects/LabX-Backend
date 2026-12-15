@@ -40,7 +40,7 @@ The Dashboard endpoint remains outside this integration.
 
 ## Architecture and shared behavior
 
-`routes/leaderboard.py -> controllers/leaderboard_controller.py -> service/leaderboard_service.py -> repository/leaderboard_repository.py`
+`routes/routes.py -> controller/leaderboard_controller.py -> service/leaderboard_service.py -> repository/leaderboard_repository.py`
 
 The route is composed through `routes/routes.py` alongside Profile, Passport and the five original ZIP routes.
 It uses the existing database session, `auth_service.get_current_user`, configuration and request-ID middleware.

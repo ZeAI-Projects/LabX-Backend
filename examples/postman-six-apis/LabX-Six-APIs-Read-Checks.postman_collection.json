@@ -1,0 +1,1208 @@
+{
+  "info": {
+    "_postman_id": "82282515-e8da-5f28-aeb6-15b2713cb2b1",
+    "name": "LabX - Six APIs - Read Checks",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "32 GET requests for Profile, Founder Passport, Leaderboard and Filter, plus health. Select one of the supplied Six APIs environments and run in order. Expected 400/404/422 cases are labelled validation tests. No Auth is intentional for the local account servers. PUT Profile and POST Founder Passport are in the separate Manual Writes collection. See README.md in this pack."
+  },
+  "auth": {
+    "type": "noauth"
+  },
+  "item": [
+    {
+      "name": "00 - Server health",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{base_url}}/health",
+        "description": "GET /health. Expected HTTP 200. Select the Sriram or Deshikh environment before sending; authorization inherits collection No Auth. Empty lists can be valid with the current database."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "function verify(name, condition, details) { pm.test(name, function () { if (!condition) throw new Error(details || name); }); }",
+              "const body = pm.response.json();",
+              "const errorDetail = typeof body.error === 'string' ? body.error : (body.message || '');",
+              "verify('HTTP 200', pm.response.code === 200, 'Expected HTTP 200; received ' + pm.response.code + '. ' + errorDetail);",
+              "if (pm.response.code === 200) {",
+              "",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "01 - Profile",
+      "item": [
+        {
+          "name": "01 - My profile: verifies selected account",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/profiles",
+            "description": "Run first. Confirms which server/account is selected and captures the current display name for search."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function verify(name, condition, details) { pm.test(name, function () { if (!condition) throw new Error(details || name); }); }",
+                  "const body = pm.response.json();",
+                  "const errorDetail = typeof body.error === 'string' ? body.error : (body.message || '');",
+                  "verify('HTTP 200', pm.response.code === 200, 'Expected HTTP 200; received ' + pm.response.code + '. ' + errorDetail);",
+                  "verify('Request ID matches header', !!body.request_id && body.request_id === pm.response.headers.get('X-Request-ID'));",
+                  "verify('Response is not cached', pm.response.headers.get('Cache-Control') === 'no-store');",
+                  "if (pm.response.code === 200) {",
+                  "const p = body.data;",
+                  "verify('Owner view', p.profileType === 'SELF');",
+                  "verify('Correct environment account', p.profile_details.user_uuid === pm.environment.get('expected_user_id'));",
+                  "verify('Own email available', typeof p.profile_details.email === 'string');",
+                  "pm.environment.set('search_term', encodeURIComponent(p.profile_details.display_name));",
+                  "pm.environment.set('profile_user_name', p.profile_details.user_name);",
+                  "pm.environment.set('profile_display_name', p.profile_details.display_name);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "02 - Sriram public profile",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/profiles?profile_id=31b3e1f7-b781-49d9-9139-8bc18d336eaa",
+            "description": "GET /api/v1/profiles?profile_id=31b3e1f7-b781-49d9-9139-8bc18d336eaa. Expected HTTP 200. Select the Sriram or Deshikh environment before sending; authorization inherits collection No Auth. Empty lists can be valid with the current database."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function verify(name, condition, details) { pm.test(name, function () { if (!condition) throw new Error(details || name); }); }",
+                  "const body = pm.response.json();",
+                  "const errorDetail = typeof body.error === 'string' ? body.error : (body.message || '');",
+                  "verify('HTTP 200', pm.response.code === 200, 'Expected HTTP 200; received ' + pm.response.code + '. ' + errorDetail);",
+                  "verify('Request ID matches header', !!body.request_id && body.request_id === pm.response.headers.get('X-Request-ID'));",
+                  "verify('Response is not cached', pm.response.headers.get('Cache-Control') === 'no-store');",
+                  "if (pm.response.code === 200) {",
+                  "const p = body.data;",
+                  "verify('Public view', p.profileType === 'OTHER');",
+                  "verify('Private email hidden', p.profile_details.email === null);",
+                  "verify('Private activity hidden', p.overview.project_progression.length === 0);",
+                  "verify('Private KPIs hidden', Object.values(p.overview.kpi).every(value => value === null));",
+                  "verify('Selected profile ID', p.profile_details.user_uuid === '31b3e1f7-b781-49d9-9139-8bc18d336eaa');",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "03 - Deshikh public profile",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/profiles?profile_id=8e8f55d4-0f9c-4b79-86ea-0f59a4b99ded",
+            "description": "GET /api/v1/profiles?profile_id=8e8f55d4-0f9c-4b79-86ea-0f59a4b99ded. Expected HTTP 200. Select the Sriram or Deshikh environment before sending; authorization inherits collection No Auth. Empty lists can be valid with the current database."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function verify(name, condition, details) { pm.test(name, function () { if (!condition) throw new Error(details || name); }); }",
+                  "const body = pm.response.json();",
+                  "const errorDetail = typeof body.error === 'string' ? body.error : (body.message || '');",
+                  "verify('HTTP 200', pm.response.code === 200, 'Expected HTTP 200; received ' + pm.response.code + '. ' + errorDetail);",
+                  "verify('Request ID matches header', !!body.request_id && body.request_id === pm.response.headers.get('X-Request-ID'));",
+                  "verify('Response is not cached', pm.response.headers.get('Cache-Control') === 'no-store');",
+                  "if (pm.response.code === 200) {",
+                  "const p = body.data;",
+                  "verify('Public view', p.profileType === 'OTHER');",
+                  "verify('Private email hidden', p.profile_details.email === null);",
+                  "verify('Private activity hidden', p.overview.project_progression.length === 0);",
+                  "verify('Private KPIs hidden', Object.values(p.overview.kpi).every(value => value === null));",
+                  "verify('Selected profile ID', p.profile_details.user_uuid === '8e8f55d4-0f9c-4b79-86ea-0f59a4b99ded');",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "04 - Explicit own ID also returns public view",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/profiles?profile_id={{expected_user_id}}",
+            "description": "GET /api/v1/profiles?profile_id={{expected_user_id}}. Expected HTTP 200. Select the Sriram or Deshikh environment before sending; authorization inherits collection No Auth. Empty lists can be valid with the current database."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function verify(name, condition, details) { pm.test(name, function () { if (!condition) throw new Error(details || name); }); }",
+                  "const body = pm.response.json();",
+                  "const errorDetail = typeof body.error === 'string' ? body.error : (body.message || '');",
+                  "verify('HTTP 200', pm.response.code === 200, 'Expected HTTP 200; received ' + pm.response.code + '. ' + errorDetail);",
+                  "verify('Request ID matches header', !!body.request_id && body.request_id === pm.response.headers.get('X-Request-ID'));",
+                  "verify('Response is not cached', pm.response.headers.get('Cache-Control') === 'no-store');",
+                  "if (pm.response.code === 200) {",
+                  "const p = body.data;",
+                  "verify('Public view', p.profileType === 'OTHER');",
+                  "verify('Private email hidden', p.profile_details.email === null);",
+                  "verify('Private activity hidden', p.overview.project_progression.length === 0);",
+                  "verify('Private KPIs hidden', Object.values(p.overview.kpi).every(value => value === null));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "05 - Unknown profile: expected 404",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/profiles?profile_id=00000000-0000-4000-8000-000000000001",
+            "description": "GET /api/v1/profiles?profile_id=00000000-0000-4000-8000-000000000001. Expected HTTP 404. Select the Sriram or Deshikh environment before sending; authorization inherits collection No Auth. This is an intentional invalid-request test; the stated error status is the expected result."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function verify(name, condition, details) { pm.test(name, function () { if (!condition) throw new Error(details || name); }); }",
+                  "const body = pm.response.json();",
+                  "const errorDetail = typeof body.error === 'string' ? body.error : (body.message || '');",
+                  "verify('HTTP 404', pm.response.code === 404, 'Expected HTTP 404; received ' + pm.response.code + '. ' + errorDetail);",
+                  "verify('Request ID matches header', !!body.request_id && body.request_id === pm.response.headers.get('X-Request-ID'));",
+                  "verify('Response is not cached', pm.response.headers.get('Cache-Control') === 'no-store');",
+                  "if (pm.response.code === 404) {",
+                  "verify('Error explains the failure', !!body.error);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "06 - Malformed profile ID: expected 422",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/profiles?profile_id=not-a-uuid",
+            "description": "GET /api/v1/profiles?profile_id=not-a-uuid. Expected HTTP 422. Select the Sriram or Deshikh environment before sending; authorization inherits collection No Auth. This is an intentional invalid-request test; the stated error status is the expected result."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function verify(name, condition, details) { pm.test(name, function () { if (!condition) throw new Error(details || name); }); }",
+                  "const body = pm.response.json();",
+                  "const errorDetail = typeof body.error === 'string' ? body.error : (body.message || '');",
+                  "verify('HTTP 422', pm.response.code === 422, 'Expected HTTP 422; received ' + pm.response.code + '. ' + errorDetail);",
+                  "verify('Request ID matches header', !!body.request_id && body.request_id === pm.response.headers.get('X-Request-ID'));",
+                  "verify('Response is not cached', pm.response.headers.get('Cache-Control') === 'no-store');",
+                  "if (pm.response.code === 422) {",
+                  "verify('Error explains the failure', !!body.error);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "07 - Unsupported query: expected 400",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/profiles?unexpected=value",
+            "description": "GET /api/v1/profiles?unexpected=value. Expected HTTP 400. Select the Sriram or Deshikh environment before sending; authorization inherits collection No Auth. This is an intentional invalid-request test; the stated error status is the expected result."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function verify(name, condition, details) { pm.test(name, function () { if (!condition) throw new Error(details || name); }); }",
+                  "const body = pm.response.json();",
+                  "const errorDetail = typeof body.error === 'string' ? body.error : (body.message || '');",
+                  "verify('HTTP 400', pm.response.code === 400, 'Expected HTTP 400; received ' + pm.response.code + '. ' + errorDetail);",
+                  "verify('Request ID matches header', !!body.request_id && body.request_id === pm.response.headers.get('X-Request-ID'));",
+                  "verify('Response is not cached', pm.response.headers.get('Cache-Control') === 'no-store');",
+                  "if (pm.response.code === 400) {",
+                  "verify('Error explains the failure', !!body.error);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "02 - Founder Passport",
+      "description": "Read-only checks. Draft saving and submission are in the Manual Writes collection.",
+      "item": [
+        {
+          "id": "8dc3f7d0-a7d6-54b3-b291-278f40fa8292",
+          "name": "01 - My Founder Passport",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/founder-passport",
+            "description": "GET the selected founder's Passport card, saved application and timeline. Expected 200. Run My profile first to compare the account username. Reading stored evidence requires working private storage."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function verify(name, condition, details) {",
+                  "    pm.test(name, function () { if (!condition) throw new Error(details || name); });",
+                  "}",
+                  "const body = pm.response.json();",
+                  "const errorDetail = typeof body.error === 'string' ? body.error : (body.message || '');",
+                  "verify('HTTP 200', pm.response.code === 200, 'Expected HTTP 200; received ' + pm.response.code + '. ' + errorDetail);",
+                  "verify('Request ID matches header', !!body.request_id && body.request_id === pm.response.headers.get('X-Request-ID'));",
+                  "verify('Response is not cached', pm.response.headers.get('Cache-Control') === 'no-store');",
+                  "if (pm.response.code === 200) {",
+                  "",
+                  "const passport = body.data;",
+                  "verify('Passport information returned', !!passport.passport_information);",
+                  "verify('Application details returned', !!passport.application && typeof passport.application.details === 'object');",
+                  "verify('Application timeline returned', !!passport.application_time && Array.isArray(passport.application_time.timeline));",
+                  "verify('Valid application status', ['not_applied', 'draft', 'submitted', 'under_review', 'more_info', 'eligible', 'interview_scheduled', 'interview_complete', 'approved', 'rejected', 'renewal_due'].includes(passport.application.status));",
+                  "verify('Linked project choices returned', Array.isArray(passport.application.linked_project_options));",
+                  "verify('Passport issued flag is boolean', typeof passport.passport_information.passport_issued === 'boolean');",
+                  "const expectedUsername = pm.environment.get('profile_user_name');",
+                  "if (expectedUsername) verify('Passport belongs to captured profile', passport.passport_information.user_name === expectedUsername);",
+                  "",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "53496588-184e-5a5a-9635-027be3f44143",
+          "name": "02 - Unsupported Passport query - expected 400",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/founder-passport?type=draft",
+            "description": "GET does not accept a type selector; type belongs to the POST multipart body. Expected 400 without changing the application."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function verify(name, condition, details) {",
+                  "    pm.test(name, function () { if (!condition) throw new Error(details || name); });",
+                  "}",
+                  "const body = pm.response.json();",
+                  "const errorDetail = typeof body.error === 'string' ? body.error : (body.message || '');",
+                  "verify('HTTP 400', pm.response.code === 400, 'Expected HTTP 400; received ' + pm.response.code + '. ' + errorDetail);",
+                  "verify('Request ID matches header', !!body.request_id && body.request_id === pm.response.headers.get('X-Request-ID'));",
+                  "verify('Response is not cached', pm.response.headers.get('Cache-Control') === 'no-store');",
+                  "if (pm.response.code === 400) {",
+                  "verify('Numeric error status', body.status === 400);",
+                  "verify('Error message returned', typeof body.error === 'string');",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "67beba35-47b4-5c80-b385-40f10e1a84a2",
+          "name": "03 - Other user selector rejected - expected 400",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/founder-passport?user_id={{other_user_id}}",
+            "description": "Passport reads are private to the authenticated caller and do not accept another user selector. Expected 400."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function verify(name, condition, details) {",
+                  "    pm.test(name, function () { if (!condition) throw new Error(details || name); });",
+                  "}",
+                  "const body = pm.response.json();",
+                  "const errorDetail = typeof body.error === 'string' ? body.error : (body.message || '');",
+                  "verify('HTTP 400', pm.response.code === 400, 'Expected HTTP 400; received ' + pm.response.code + '. ' + errorDetail);",
+                  "verify('Request ID matches header', !!body.request_id && body.request_id === pm.response.headers.get('X-Request-ID'));",
+                  "verify('Response is not cached', pm.response.headers.get('Cache-Control') === 'no-store');",
+                  "if (pm.response.code === 400) {",
+                  "verify('Numeric error status', body.status === 400);",
+                  "verify('Error message returned', typeof body.error === 'string');",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "03 - Leaderboard",
+      "item": [
+        {
+          "name": "01 - Global labx",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/leaderboard?leaderboard_scope=global&type=labx",
+            "description": "GET /api/v1/leaderboard?leaderboard_scope=global&type=labx. Expected HTTP 200. Select the Sriram or Deshikh environment before sending; authorization inherits collection No Auth. Empty lists can be valid with the current database."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function verify(name, condition, details) { pm.test(name, function () { if (!condition) throw new Error(details || name); }); }",
+                  "const body = pm.response.json();",
+                  "const errorDetail = typeof body.error === 'string' ? body.error : (body.message || '');",
+                  "verify('HTTP 200', pm.response.code === 200, 'Expected HTTP 200; received ' + pm.response.code + '. ' + errorDetail);",
+                  "verify('Request ID matches header', !!body.request_id && body.request_id === pm.response.headers.get('X-Request-ID'));",
+                  "verify('Response is not cached', pm.response.headers.get('Cache-Control') === 'no-store');",
+                  "if (pm.response.code === 200) {",
+                  "const data = body.data;",
+                  "verify('Success envelope', body.status === 'success');",
+                  "verify('Count matches rows', data.rankings.total_items === data.rankings.items.length);",
+                  "verify('Ranks are consecutive', data.rankings.items.every((item, i) => item.rank === i + 1));",
+                  "verify('Current-user markers match selected environment', data.rankings.items.every(item => item.is_current_user === (item.founder.id === pm.environment.get('expected_user_id'))));",
+                  "verify('Overview includes KPIs', !!data.kpi);",
+                  "verify('Selected caller appears in global rankings', data.rankings.items.some(item => item.is_current_user));",
+                  "verify('Points are descending', data.rankings.items.every((item, i, items) => i === 0 || items[i - 1].points >= item.points));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "02 - Global labx_pulse",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/leaderboard?leaderboard_scope=global&type=labx_pulse",
+            "description": "GET /api/v1/leaderboard?leaderboard_scope=global&type=labx_pulse. Expected HTTP 200. Select the Sriram or Deshikh environment before sending; authorization inherits collection No Auth. Empty lists can be valid with the current database."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function verify(name, condition, details) { pm.test(name, function () { if (!condition) throw new Error(details || name); }); }",
+                  "const body = pm.response.json();",
+                  "const errorDetail = typeof body.error === 'string' ? body.error : (body.message || '');",
+                  "verify('HTTP 200', pm.response.code === 200, 'Expected HTTP 200; received ' + pm.response.code + '. ' + errorDetail);",
+                  "verify('Request ID matches header', !!body.request_id && body.request_id === pm.response.headers.get('X-Request-ID'));",
+                  "verify('Response is not cached', pm.response.headers.get('Cache-Control') === 'no-store');",
+                  "if (pm.response.code === 200) {",
+                  "const data = body.data;",
+                  "verify('Success envelope', body.status === 'success');",
+                  "verify('Count matches rows', data.rankings.total_items === data.rankings.items.length);",
+                  "verify('Ranks are consecutive', data.rankings.items.every((item, i) => item.rank === i + 1));",
+                  "verify('Current-user markers match selected environment', data.rankings.items.every(item => item.is_current_user === (item.founder.id === pm.environment.get('expected_user_id'))));",
+                  "verify('Overview includes KPIs', !!data.kpi);",
+                  "verify('Selected caller appears in global rankings', data.rankings.items.some(item => item.is_current_user));",
+                  "verify('Pulse includes activity', data.rankings.items.every(item => Number.isInteger(item.current_streak_days) && Number.isInteger(item.completed_missions)));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "03 - Domain labx",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/leaderboard?leaderboard_scope=domain&type=labx",
+            "description": "GET /api/v1/leaderboard?leaderboard_scope=domain&type=labx. Expected HTTP 200. Select the Sriram or Deshikh environment before sending; authorization inherits collection No Auth. Empty lists can be valid with the current database."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function verify(name, condition, details) { pm.test(name, function () { if (!condition) throw new Error(details || name); }); }",
+                  "const body = pm.response.json();",
+                  "const errorDetail = typeof body.error === 'string' ? body.error : (body.message || '');",
+                  "verify('HTTP 200', pm.response.code === 200, 'Expected HTTP 200; received ' + pm.response.code + '. ' + errorDetail);",
+                  "verify('Request ID matches header', !!body.request_id && body.request_id === pm.response.headers.get('X-Request-ID'));",
+                  "verify('Response is not cached', pm.response.headers.get('Cache-Control') === 'no-store');",
+                  "if (pm.response.code === 200) {",
+                  "const data = body.data;",
+                  "verify('Success envelope', body.status === 'success');",
+                  "verify('Count matches rows', data.rankings.total_items === data.rankings.items.length);",
+                  "verify('Ranks are consecutive', data.rankings.items.every((item, i) => item.rank === i + 1));",
+                  "verify('Current-user markers match selected environment', data.rankings.items.every(item => item.is_current_user === (item.founder.id === pm.environment.get('expected_user_id'))));",
+                  "verify('Overview includes KPIs', !!data.kpi);",
+                  "verify('Points are descending', data.rankings.items.every((item, i, items) => i === 0 || items[i - 1].points >= item.points));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "04 - Domain labx_pulse",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/leaderboard?leaderboard_scope=domain&type=labx_pulse",
+            "description": "GET /api/v1/leaderboard?leaderboard_scope=domain&type=labx_pulse. Expected HTTP 200. Select the Sriram or Deshikh environment before sending; authorization inherits collection No Auth. Empty lists can be valid with the current database."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function verify(name, condition, details) { pm.test(name, function () { if (!condition) throw new Error(details || name); }); }",
+                  "const body = pm.response.json();",
+                  "const errorDetail = typeof body.error === 'string' ? body.error : (body.message || '');",
+                  "verify('HTTP 200', pm.response.code === 200, 'Expected HTTP 200; received ' + pm.response.code + '. ' + errorDetail);",
+                  "verify('Request ID matches header', !!body.request_id && body.request_id === pm.response.headers.get('X-Request-ID'));",
+                  "verify('Response is not cached', pm.response.headers.get('Cache-Control') === 'no-store');",
+                  "if (pm.response.code === 200) {",
+                  "const data = body.data;",
+                  "verify('Success envelope', body.status === 'success');",
+                  "verify('Count matches rows', data.rankings.total_items === data.rankings.items.length);",
+                  "verify('Ranks are consecutive', data.rankings.items.every((item, i) => item.rank === i + 1));",
+                  "verify('Current-user markers match selected environment', data.rankings.items.every(item => item.is_current_user === (item.founder.id === pm.environment.get('expected_user_id'))));",
+                  "verify('Overview includes KPIs', !!data.kpi);",
+                  "verify('Pulse includes activity', data.rankings.items.every(item => Number.isInteger(item.current_streak_days) && Number.isInteger(item.completed_missions)));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "05 - Search current account",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/leaderboard?search={{search_term}}",
+            "description": "Run My profile first to refresh the search term after a display-name edit."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function verify(name, condition, details) { pm.test(name, function () { if (!condition) throw new Error(details || name); }); }",
+                  "const body = pm.response.json();",
+                  "const errorDetail = typeof body.error === 'string' ? body.error : (body.message || '');",
+                  "verify('HTTP 200', pm.response.code === 200, 'Expected HTTP 200; received ' + pm.response.code + '. ' + errorDetail);",
+                  "verify('Request ID matches header', !!body.request_id && body.request_id === pm.response.headers.get('X-Request-ID'));",
+                  "verify('Response is not cached', pm.response.headers.get('Cache-Control') === 'no-store');",
+                  "if (pm.response.code === 200) {",
+                  "const data = body.data;",
+                  "verify('Success envelope', body.status === 'success');",
+                  "verify('Count matches rows', data.rankings.total_items === data.rankings.items.length);",
+                  "verify('Ranks are consecutive', data.rankings.items.every((item, i) => item.rank === i + 1));",
+                  "verify('Current-user markers match selected environment', data.rankings.items.every(item => item.is_current_user === (item.founder.id === pm.environment.get('expected_user_id'))));",
+                  "verify('Filtered KPIs omitted', !('kpi' in data));",
+                  "verify('Search finds the caller', data.rankings.items.some(item => item.is_current_user));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "06 - Search has no matches",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/leaderboard?search=no_match_labx_49a137c6",
+            "description": "GET /api/v1/leaderboard?search=no_match_labx_49a137c6. Expected HTTP 200. Select the Sriram or Deshikh environment before sending; authorization inherits collection No Auth. Empty lists can be valid with the current database."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function verify(name, condition, details) { pm.test(name, function () { if (!condition) throw new Error(details || name); }); }",
+                  "const body = pm.response.json();",
+                  "const errorDetail = typeof body.error === 'string' ? body.error : (body.message || '');",
+                  "verify('HTTP 200', pm.response.code === 200, 'Expected HTTP 200; received ' + pm.response.code + '. ' + errorDetail);",
+                  "verify('Request ID matches header', !!body.request_id && body.request_id === pm.response.headers.get('X-Request-ID'));",
+                  "verify('Response is not cached', pm.response.headers.get('Cache-Control') === 'no-store');",
+                  "if (pm.response.code === 200) {",
+                  "const data = body.data;",
+                  "verify('Success envelope', body.status === 'success');",
+                  "verify('Count matches rows', data.rankings.total_items === data.rankings.items.length);",
+                  "verify('Ranks are consecutive', data.rankings.items.every((item, i) => item.rank === i + 1));",
+                  "verify('Current-user markers match selected environment', data.rankings.items.every(item => item.is_current_user === (item.founder.id === pm.environment.get('expected_user_id'))));",
+                  "verify('No matches is an empty success', data.rankings.total_items === 0);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "07 - Stage and level together",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/leaderboard?stage=Discover&level=1",
+            "description": "GET /api/v1/leaderboard?stage=Discover&level=1. Expected HTTP 200. Select the Sriram or Deshikh environment before sending; authorization inherits collection No Auth. Empty lists can be valid with the current database."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function verify(name, condition, details) { pm.test(name, function () { if (!condition) throw new Error(details || name); }); }",
+                  "const body = pm.response.json();",
+                  "const errorDetail = typeof body.error === 'string' ? body.error : (body.message || '');",
+                  "verify('HTTP 200', pm.response.code === 200, 'Expected HTTP 200; received ' + pm.response.code + '. ' + errorDetail);",
+                  "verify('Request ID matches header', !!body.request_id && body.request_id === pm.response.headers.get('X-Request-ID'));",
+                  "verify('Response is not cached', pm.response.headers.get('Cache-Control') === 'no-store');",
+                  "if (pm.response.code === 200) {",
+                  "const data = body.data;",
+                  "verify('Success envelope', body.status === 'success');",
+                  "verify('Count matches rows', data.rankings.total_items === data.rankings.items.length);",
+                  "verify('Ranks are consecutive', data.rankings.items.every((item, i) => item.rank === i + 1));",
+                  "verify('Current-user markers match selected environment', data.rankings.items.every(item => item.is_current_user === (item.founder.id === pm.environment.get('expected_user_id'))));",
+                  "verify('Filters apply to every row', data.rankings.items.every(item => item.stage === 'Discover' && item.level === 'Level 1'));",
+                  "verify('Filtered KPIs omitted', !('kpi' in data));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "08 - Invalid level: expected 400",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/leaderboard?level=0",
+            "description": "GET /api/v1/leaderboard?level=0. Expected HTTP 400. Select the Sriram or Deshikh environment before sending; authorization inherits collection No Auth. This is an intentional invalid-request test; the stated error status is the expected result."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function verify(name, condition, details) { pm.test(name, function () { if (!condition) throw new Error(details || name); }); }",
+                  "const body = pm.response.json();",
+                  "const errorDetail = typeof body.error === 'string' ? body.error : (body.message || '');",
+                  "verify('HTTP 400', pm.response.code === 400, 'Expected HTTP 400; received ' + pm.response.code + '. ' + errorDetail);",
+                  "verify('Request ID matches header', !!body.request_id && body.request_id === pm.response.headers.get('X-Request-ID'));",
+                  "verify('Response is not cached', pm.response.headers.get('Cache-Control') === 'no-store');",
+                  "if (pm.response.code === 400) {",
+                  "verify('Error explains the failure', !!body.error);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "09 - Invalid domain: expected 400",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/leaderboard?domain=not-a-uuid",
+            "description": "GET /api/v1/leaderboard?domain=not-a-uuid. Expected HTTP 400. Select the Sriram or Deshikh environment before sending; authorization inherits collection No Auth. This is an intentional invalid-request test; the stated error status is the expected result."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function verify(name, condition, details) { pm.test(name, function () { if (!condition) throw new Error(details || name); }); }",
+                  "const body = pm.response.json();",
+                  "const errorDetail = typeof body.error === 'string' ? body.error : (body.message || '');",
+                  "verify('HTTP 400', pm.response.code === 400, 'Expected HTTP 400; received ' + pm.response.code + '. ' + errorDetail);",
+                  "verify('Request ID matches header', !!body.request_id && body.request_id === pm.response.headers.get('X-Request-ID'));",
+                  "verify('Response is not cached', pm.response.headers.get('Cache-Control') === 'no-store');",
+                  "if (pm.response.code === 400) {",
+                  "verify('Error explains the failure', !!body.error);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "10 - Repeated ranking type: expected 400",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/leaderboard?type=labx&type=labx_pulse",
+            "description": "GET /api/v1/leaderboard?type=labx&type=labx_pulse. Expected HTTP 400. Select the Sriram or Deshikh environment before sending; authorization inherits collection No Auth. This is an intentional invalid-request test; the stated error status is the expected result."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function verify(name, condition, details) { pm.test(name, function () { if (!condition) throw new Error(details || name); }); }",
+                  "const body = pm.response.json();",
+                  "const errorDetail = typeof body.error === 'string' ? body.error : (body.message || '');",
+                  "verify('HTTP 400', pm.response.code === 400, 'Expected HTTP 400; received ' + pm.response.code + '. ' + errorDetail);",
+                  "verify('Request ID matches header', !!body.request_id && body.request_id === pm.response.headers.get('X-Request-ID'));",
+                  "verify('Response is not cached', pm.response.headers.get('Cache-Control') === 'no-store');",
+                  "if (pm.response.code === 400) {",
+                  "verify('Error explains the failure', !!body.error);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "11 - Unsupported stage: expected 400",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/leaderboard?stage=Unknown",
+            "description": "GET /api/v1/leaderboard?stage=Unknown. Expected HTTP 400. Select the Sriram or Deshikh environment before sending; authorization inherits collection No Auth. This is an intentional invalid-request test; the stated error status is the expected result."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function verify(name, condition, details) { pm.test(name, function () { if (!condition) throw new Error(details || name); }); }",
+                  "const body = pm.response.json();",
+                  "const errorDetail = typeof body.error === 'string' ? body.error : (body.message || '');",
+                  "verify('HTTP 400', pm.response.code === 400, 'Expected HTTP 400; received ' + pm.response.code + '. ' + errorDetail);",
+                  "verify('Request ID matches header', !!body.request_id && body.request_id === pm.response.headers.get('X-Request-ID'));",
+                  "verify('Response is not cached', pm.response.headers.get('Cache-Control') === 'no-store');",
+                  "if (pm.response.code === 400) {",
+                  "verify('Error explains the failure', !!body.error);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "04 - Filter",
+      "item": [
+        {
+          "name": "01 - All filter options",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/filter",
+            "description": "GET /api/v1/filter. Expected HTTP 200. Select the Sriram or Deshikh environment before sending; authorization inherits collection No Auth. Empty lists can be valid with the current database."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function verify(name, condition, details) { pm.test(name, function () { if (!condition) throw new Error(details || name); }); }",
+                  "const body = pm.response.json();",
+                  "const errorDetail = typeof body.error === 'string' ? body.error : (body.message || '');",
+                  "verify('HTTP 200', pm.response.code === 200, 'Expected HTTP 200; received ' + pm.response.code + '. ' + errorDetail);",
+                  "verify('Request ID matches header', !!body.request_id && body.request_id === pm.response.headers.get('X-Request-ID'));",
+                  "verify('Response is not cached', pm.response.headers.get('Cache-Control') === 'no-store');",
+                  "if (pm.response.code === 200) {",
+                  "const d = body.data;",
+                  "verify('Success envelope', body.status === 'success');",
+                  "verify('All feature option groups', ['roadmap', 'projects', 'domains', 'leaderboard', 'events', 'achievements', 'profile'].every(key => key in d));",
+                  "const levels = d.leaderboard.levels.map(item => item.value);",
+                  "verify('Level choices are distinct and ascending', levels.every((value, i) => i === 0 || levels[i - 1] < value));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "02 - Current caller selector",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/filter?user_uuid={{expected_user_id}}",
+            "description": "GET /api/v1/filter?user_uuid={{expected_user_id}}. Expected HTTP 200. Select the Sriram or Deshikh environment before sending; authorization inherits collection No Auth. Empty lists can be valid with the current database."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function verify(name, condition, details) { pm.test(name, function () { if (!condition) throw new Error(details || name); }); }",
+                  "const body = pm.response.json();",
+                  "const errorDetail = typeof body.error === 'string' ? body.error : (body.message || '');",
+                  "verify('HTTP 200', pm.response.code === 200, 'Expected HTTP 200; received ' + pm.response.code + '. ' + errorDetail);",
+                  "verify('Request ID matches header', !!body.request_id && body.request_id === pm.response.headers.get('X-Request-ID'));",
+                  "verify('Response is not cached', pm.response.headers.get('Cache-Control') === 'no-store');",
+                  "if (pm.response.code === 200) {",
+                  "const d = body.data;",
+                  "verify('Success envelope', body.status === 'success');",
+                  "verify('All feature option groups', ['roadmap', 'projects', 'domains', 'leaderboard', 'events', 'achievements', 'profile'].every(key => key in d));",
+                  "const levels = d.leaderboard.levels.map(item => item.value);",
+                  "verify('Level choices are distinct and ascending', levels.every((value, i) => i === 0 || levels[i - 1] < value));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "03 - Domain scope options",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/filter?leaderboard_scope=domain",
+            "description": "GET /api/v1/filter?leaderboard_scope=domain. Expected HTTP 200. Select the Sriram or Deshikh environment before sending; authorization inherits collection No Auth. Empty lists can be valid with the current database."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function verify(name, condition, details) { pm.test(name, function () { if (!condition) throw new Error(details || name); }); }",
+                  "const body = pm.response.json();",
+                  "const errorDetail = typeof body.error === 'string' ? body.error : (body.message || '');",
+                  "verify('HTTP 200', pm.response.code === 200, 'Expected HTTP 200; received ' + pm.response.code + '. ' + errorDetail);",
+                  "verify('Request ID matches header', !!body.request_id && body.request_id === pm.response.headers.get('X-Request-ID'));",
+                  "verify('Response is not cached', pm.response.headers.get('Cache-Control') === 'no-store');",
+                  "if (pm.response.code === 200) {",
+                  "const d = body.data;",
+                  "verify('Success envelope', body.status === 'success');",
+                  "verify('All feature option groups', ['roadmap', 'projects', 'domains', 'leaderboard', 'events', 'achievements', 'profile'].every(key => key in d));",
+                  "const levels = d.leaderboard.levels.map(item => item.value);",
+                  "verify('Level choices are distinct and ascending', levels.every((value, i) => i === 0 || levels[i - 1] < value));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "04 - Build stage options",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/filter?stage=Build",
+            "description": "GET /api/v1/filter?stage=Build. Expected HTTP 200. Select the Sriram or Deshikh environment before sending; authorization inherits collection No Auth. Empty lists can be valid with the current database."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function verify(name, condition, details) { pm.test(name, function () { if (!condition) throw new Error(details || name); }); }",
+                  "const body = pm.response.json();",
+                  "const errorDetail = typeof body.error === 'string' ? body.error : (body.message || '');",
+                  "verify('HTTP 200', pm.response.code === 200, 'Expected HTTP 200; received ' + pm.response.code + '. ' + errorDetail);",
+                  "verify('Request ID matches header', !!body.request_id && body.request_id === pm.response.headers.get('X-Request-ID'));",
+                  "verify('Response is not cached', pm.response.headers.get('Cache-Control') === 'no-store');",
+                  "if (pm.response.code === 200) {",
+                  "const d = body.data;",
+                  "verify('Success envelope', body.status === 'success');",
+                  "verify('All feature option groups', ['roadmap', 'projects', 'domains', 'leaderboard', 'events', 'achievements', 'profile'].every(key => key in d));",
+                  "const levels = d.leaderboard.levels.map(item => item.value);",
+                  "verify('Level choices are distinct and ascending', levels.every((value, i) => i === 0 || levels[i - 1] < value));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "05 - Domain scope and Build",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/filter?leaderboard_scope=domain&stage=Build",
+            "description": "GET /api/v1/filter?leaderboard_scope=domain&stage=Build. Expected HTTP 200. Select the Sriram or Deshikh environment before sending; authorization inherits collection No Auth. Empty lists can be valid with the current database."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function verify(name, condition, details) { pm.test(name, function () { if (!condition) throw new Error(details || name); }); }",
+                  "const body = pm.response.json();",
+                  "const errorDetail = typeof body.error === 'string' ? body.error : (body.message || '');",
+                  "verify('HTTP 200', pm.response.code === 200, 'Expected HTTP 200; received ' + pm.response.code + '. ' + errorDetail);",
+                  "verify('Request ID matches header', !!body.request_id && body.request_id === pm.response.headers.get('X-Request-ID'));",
+                  "verify('Response is not cached', pm.response.headers.get('Cache-Control') === 'no-store');",
+                  "if (pm.response.code === 200) {",
+                  "const d = body.data;",
+                  "verify('Success envelope', body.status === 'success');",
+                  "verify('All feature option groups', ['roadmap', 'projects', 'domains', 'leaderboard', 'events', 'achievements', 'profile'].every(key => key in d));",
+                  "const levels = d.leaderboard.levels.map(item => item.value);",
+                  "verify('Level choices are distinct and ascending', levels.every((value, i) => i === 0 || levels[i - 1] < value));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "06 - Other user selector: expected 400",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/filter?user_uuid={{other_user_id}}",
+            "description": "GET /api/v1/filter?user_uuid={{other_user_id}}. Expected HTTP 400. Select the Sriram or Deshikh environment before sending; authorization inherits collection No Auth. This is an intentional invalid-request test; the stated error status is the expected result."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function verify(name, condition, details) { pm.test(name, function () { if (!condition) throw new Error(details || name); }); }",
+                  "const body = pm.response.json();",
+                  "const errorDetail = typeof body.error === 'string' ? body.error : (body.message || '');",
+                  "verify('HTTP 400', pm.response.code === 400, 'Expected HTTP 400; received ' + pm.response.code + '. ' + errorDetail);",
+                  "verify('Request ID matches header', !!body.request_id && body.request_id === pm.response.headers.get('X-Request-ID'));",
+                  "verify('Response is not cached', pm.response.headers.get('Cache-Control') === 'no-store');",
+                  "if (pm.response.code === 400) {",
+                  "verify('Error explains the failure', !!body.error);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "07 - Unsupported stage: expected 400",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/filter?stage=Unknown",
+            "description": "GET /api/v1/filter?stage=Unknown. Expected HTTP 400. Select the Sriram or Deshikh environment before sending; authorization inherits collection No Auth. This is an intentional invalid-request test; the stated error status is the expected result."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function verify(name, condition, details) { pm.test(name, function () { if (!condition) throw new Error(details || name); }); }",
+                  "const body = pm.response.json();",
+                  "const errorDetail = typeof body.error === 'string' ? body.error : (body.message || '');",
+                  "verify('HTTP 400', pm.response.code === 400, 'Expected HTTP 400; received ' + pm.response.code + '. ' + errorDetail);",
+                  "verify('Request ID matches header', !!body.request_id && body.request_id === pm.response.headers.get('X-Request-ID'));",
+                  "verify('Response is not cached', pm.response.headers.get('Cache-Control') === 'no-store');",
+                  "if (pm.response.code === 400) {",
+                  "verify('Error explains the failure', !!body.error);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "08 - Malformed domain: expected 400",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/filter?domain=not-a-uuid",
+            "description": "GET /api/v1/filter?domain=not-a-uuid. Expected HTTP 400. Select the Sriram or Deshikh environment before sending; authorization inherits collection No Auth. This is an intentional invalid-request test; the stated error status is the expected result."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function verify(name, condition, details) { pm.test(name, function () { if (!condition) throw new Error(details || name); }); }",
+                  "const body = pm.response.json();",
+                  "const errorDetail = typeof body.error === 'string' ? body.error : (body.message || '');",
+                  "verify('HTTP 400', pm.response.code === 400, 'Expected HTTP 400; received ' + pm.response.code + '. ' + errorDetail);",
+                  "verify('Request ID matches header', !!body.request_id && body.request_id === pm.response.headers.get('X-Request-ID'));",
+                  "verify('Response is not cached', pm.response.headers.get('Cache-Control') === 'no-store');",
+                  "if (pm.response.code === 400) {",
+                  "verify('Error explains the failure', !!body.error);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "09 - Repeated stage: expected 400",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/filter?stage=Build&stage=Discover",
+            "description": "GET /api/v1/filter?stage=Build&stage=Discover. Expected HTTP 400. Select the Sriram or Deshikh environment before sending; authorization inherits collection No Auth. This is an intentional invalid-request test; the stated error status is the expected result."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function verify(name, condition, details) { pm.test(name, function () { if (!condition) throw new Error(details || name); }); }",
+                  "const body = pm.response.json();",
+                  "const errorDetail = typeof body.error === 'string' ? body.error : (body.message || '');",
+                  "verify('HTTP 400', pm.response.code === 400, 'Expected HTTP 400; received ' + pm.response.code + '. ' + errorDetail);",
+                  "verify('Request ID matches header', !!body.request_id && body.request_id === pm.response.headers.get('X-Request-ID'));",
+                  "verify('Response is not cached', pm.response.headers.get('Cache-Control') === 'no-store');",
+                  "if (pm.response.code === 400) {",
+                  "verify('Error explains the failure', !!body.error);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "10 - Unknown parameter: expected 400",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/filter?unexpected=value",
+            "description": "GET /api/v1/filter?unexpected=value. Expected HTTP 400. Select the Sriram or Deshikh environment before sending; authorization inherits collection No Auth. This is an intentional invalid-request test; the stated error status is the expected result."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function verify(name, condition, details) { pm.test(name, function () { if (!condition) throw new Error(details || name); }); }",
+                  "const body = pm.response.json();",
+                  "const errorDetail = typeof body.error === 'string' ? body.error : (body.message || '');",
+                  "verify('HTTP 400', pm.response.code === 400, 'Expected HTTP 400; received ' + pm.response.code + '. ' + errorDetail);",
+                  "verify('Request ID matches header', !!body.request_id && body.request_id === pm.response.headers.get('X-Request-ID'));",
+                  "verify('Response is not cached', pm.response.headers.get('Cache-Control') === 'no-store');",
+                  "if (pm.response.code === 400) {",
+                  "verify('Error explains the failure', !!body.error);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "const base = pm.environment.get('base_url');",
+          "const caller = pm.environment.get('expected_user_id');",
+          "if (!base || !caller) {",
+          "    console.error('Select LabX - Sriram - Six APIs or LabX - Deshikh - Six APIs in the active environment selector.');",
+          "    pm.execution.skipRequest();",
+          "}"
+        ]
+      }
+    }
+  ]
+}

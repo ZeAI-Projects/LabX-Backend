@@ -6,7 +6,7 @@ from uuid import UUID
 from sqlalchemy import Boolean, DateTime, Text, Uuid
 from sqlalchemy.orm import Mapped, mapped_column
 
-from database import base
+from database.database import base
 
 
 class UserQuest(base):

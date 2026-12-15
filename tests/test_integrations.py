@@ -14,8 +14,9 @@ from sqlalchemy import inspect, select, text
 
 from config import Settings
 from src.models.passport_model import FounderPassport
+from src.models.upload_model import PreparedUpload
 from src.service import auth_service
-from src.service.storage_service import PreparedUpload, StorageService
+from src.service.storage_service import StorageService
 from src.utils.api_errors import ApiError
 from tests.test_profiles import submission
 

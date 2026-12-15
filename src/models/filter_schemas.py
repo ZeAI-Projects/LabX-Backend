@@ -6,7 +6,7 @@ from uuid import UUID
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 
 from src.models.common_schemas import ResponseMetadata, ResponseModel
-from src.validators.leaderboard_validations import unique_domains
+from src.validators.validator import unique_domains
 
 
 class FilterQuery(BaseModel):
@@ -15,11 +15,14 @@ class FilterQuery(BaseModel):
     user_uuid: UUID | None = Field(None, description="Must match the authenticated founder.")
     leaderboard_scope: Literal["global", "domain"] = "global"
     domain: Annotated[list[UUID] | None, AfterValidator(unique_domains)] = Field(
-        None, min_length=1, json_schema_extra={"uniqueItems": True},
+        None,
+        min_length=1,
+        json_schema_extra={"uniqueItems": True},
         description="Repeat domain for eligible assessed-roadmap domain UUIDs in either scope.",
     )
     stage: Literal["Discover", "Validate", "Build", "Launch", "Grow"] | None = Field(
-        None, description="Limit leaderboard level choices to this stage.",
+        None,
+        description="Limit leaderboard level choices to this stage.",
     )
 
 

@@ -5,7 +5,7 @@ from uuid import UUID, uuid4
 from sqlalchemy import Boolean, ForeignKey, Integer, String, Text, Uuid
 from sqlalchemy.orm import Mapped, mapped_column
 
-from database import base
+from database.database import base
 from src.models.base import ER_ENUM
 
 

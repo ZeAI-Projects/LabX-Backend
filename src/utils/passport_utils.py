@@ -1,12 +1,47 @@
-"""Founder Passport read mapping; no HTTP or database operations."""
+"""Founder Passport parsing, response mapping and workflow metadata helpers."""
 
+from uuid import UUID
+
+from fastapi import Request
+
+from src.models.base import database_now
 from src.models.passport_model import FounderPassport
-from src.models.passport_schemas import FounderPassportApplicationDetails, FounderPassportReadData
+from src.models.passport_schemas import (
+    FounderPassportApplicationDetails,
+    FounderPassportReadData,
+    PassportSubmissionDetails,
+)
 from src.models.profile_model import User
+from src.models.upload_model import PreparedUpload
+from src.utils.api_errors import utc_now
 from src.utils.dates import as_utc
+from src.utils.request_utils import bounded_form, json_part
+from src.validators.validator import evidence_parts, validate_passport_action
 
 
-def passport_view(user: User, passport: FounderPassport | None, projects: list[dict], files: list[dict]):
+async def parse_passport_application(
+    request: Request, owner: UUID
+) -> tuple[
+    str, FounderPassportApplicationDetails | None, PassportSubmissionDetails | None, list[PreparedUpload]
+]:
+    """Read all bounded multipart parts and close their handles before storage access."""
+    async with bounded_form(
+        request, {"type", "passport_details", "submission_details", "evidence_files"}
+    ) as form:
+        action = validate_passport_action(form.get("type"))
+        details = await json_part(
+            form, "passport_details", FounderPassportApplicationDetails, required=action == "submit"
+        )
+        confirmation = await json_part(
+            form, "submission_details", PassportSubmissionDetails, required=action == "submit"
+        )
+        evidence = await evidence_parts(form, owner)
+        return action, details, confirmation, evidence
+
+
+def passport_view(
+    user: User, passport: FounderPassport | None, projects: list[dict], files: list[dict]
+) -> FounderPassportReadData:
     """Expose saved fields and newest-first history, keeping internal metadata private."""
     stored = (passport.application_details or {}) if passport else {}
     workflow = stored.get("_workflow", {})
@@ -60,3 +95,26 @@ def passport_view(user: User, passport: FounderPassport | None, projects: list[d
             "timeline": timeline,
         },
     )
+
+
+def record_event(passport: FounderPassport, details: dict, event: str, description: str) -> None:
+    """Persist submission time and timeline inside the ER's application JSON."""
+    workflow = dict(details.get("_workflow", {}))
+    now = utc_now().isoformat()
+    workflow["timeline"] = [
+        *workflow.get("timeline", []),
+        {
+            "event": event,
+            "description": description,
+            "status": "COMPLETED",
+            "timestamp": now,
+        },
+    ]
+    if event == "APPLICATION_SUBMITTED":
+        workflow["submission_timestamp"] = now
+    else:
+        workflow["draft_saved_at"] = now
+    details["_workflow"] = workflow
+    passport.application_details = details
+    passport.modified_at = database_now()
+    passport.modified_by = passport.user_id

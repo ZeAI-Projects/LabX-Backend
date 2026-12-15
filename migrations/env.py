@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy.pool import NullPool
 
 from config import get_settings
-from database import base
+from database.database import base
 from src.models import profile_model  # noqa: F401
 
 

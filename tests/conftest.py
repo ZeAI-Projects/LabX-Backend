@@ -11,7 +11,7 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from config import get_settings
-from database import base, get_db_session
+from database.database import base, get_db_session
 from main import app
 from src.models.profile_model import (
     Achievement,

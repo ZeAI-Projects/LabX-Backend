@@ -3,7 +3,7 @@
 import httpx
 import pytest
 
-import database
+from database import database
 from scripts.run_profile_test_server import SAMPLE_USERS, create_test_app
 
 

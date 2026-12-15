@@ -1,55 +1,16 @@
-"""Bounded uploads to public profile media and private passport evidence buckets."""
+"""Storage client and compensation for public avatars and private evidence."""
 
 import logging
 import re
-from dataclasses import dataclass
-from uuid import UUID, uuid4
+from uuid import UUID
 
 import httpx
-from starlette.datastructures import UploadFile
 
 from config import Settings, get_settings
+from src.models.upload_model import PreparedUpload
 from src.utils.api_errors import ApiError
 
 logger = logging.getLogger(__name__)
-MIB = 1024 * 1024
-FILE_SIGNATURES = {
-    "image/jpeg": (b"\xff\xd8\xff", ".jpg"),
-    "image/png": (b"\x89PNG\r\n\x1a\n", ".png"),
-    "application/pdf": (b"%PDF-", ".pdf"),
-}
-
-
-@dataclass(frozen=True)
-class PreparedUpload:
-    """Validated bytes with a server-assigned storage path."""
-
-    content: bytes
-    content_type: str
-    object_path: str
-    evidence: bool
-    file_name: str = "evidence"
-
-
-async def prepare_upload(file: UploadFile, owner: UUID, evidence: bool) -> PreparedUpload:
-    """Limit bytes and inspect the file signature independently of its filename."""
-    allowed = (
-        FILE_SIGNATURES
-        if evidence
-        else {key: value for key, value in FILE_SIGNATURES.items() if key.startswith("image/")}
-    )
-    if file.content_type not in allowed:
-        raise ApiError(422, "Unsupported file type. Use JPEG/PNG images or PDF evidence.")
-    limit = MIB if evidence else MIB // 2
-    content = await file.read(limit + 1)
-    if len(content) > limit:
-        raise ApiError(422, "Evidence files may be at most 1 MiB; profile images at most 512 KiB.")
-    signature, extension = allowed[file.content_type]
-    if not content.startswith(signature):
-        raise ApiError(422, "The file contents do not match its declared type.")
-    name = (file.filename or "evidence").replace("\\", "/").rsplit("/", 1)[-1]
-    name = "".join(character for character in name if character.isprintable())[:180] or "evidence"
-    return PreparedUpload(content, file.content_type, f"{owner}/{uuid4()}{extension}", evidence, name)
 
 
 class StorageService:

@@ -4,7 +4,7 @@ from sqlalchemy import Boolean, Date, Numeric, String
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
-from database import base
+from database.database import base
 
 
 class Employee(base):

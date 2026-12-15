@@ -18,14 +18,7 @@ from src.models.leaderboard_schemas import (
 )
 from src.repository import leaderboard_repository as repository
 from src.repository.leaderboard_repository import Activity, Candidate
-
-
-class FounderNotFound(Exception):
-    """The authenticated account is not an active LabX founder."""
-
-
-class InvalidDomain(Exception):
-    """One or more requested domains are unavailable to this founder."""
+from src.utils.api_errors import FounderNotFound, InvalidDomain
 
 
 def _rank_pulse(candidates: list[Candidate], activity: dict[UUID, Activity]) -> None:
@@ -55,9 +48,7 @@ def _rank_pulse(candidates: list[Candidate], activity: dict[UUID, Activity]) -> 
     candidates.sort(key=sort_key)
 
 
-def _make_item(
-    row: Candidate, rank: int, user_id: UUID, activity: Activity | None
-) -> LeaderboardItem:
+def _make_item(row: Candidate, rank: int, user_id: UUID, activity: Activity | None) -> LeaderboardItem:
     """Keep Pulse-only fields out of the LabX points response."""
     item = LeaderboardItem(
         rank=rank,
@@ -107,8 +98,7 @@ async def get_leaderboard(
         _rank_pulse(candidates, activity)
 
     items = [
-        _make_item(row, rank, user_id, activity.get(row.id))
-        for rank, row in enumerate(candidates, start=1)
+        _make_item(row, rank, user_id, activity.get(row.id)) for rank, row in enumerate(candidates, start=1)
     ]
     rankings = LeaderboardRankings(items=items, total_items=len(items))
     if query.is_filtered:
@@ -118,9 +108,7 @@ async def get_leaderboard(
         rankings=rankings,
         kpi=LeaderboardKpi(
             ranked_founders=len(items),
-            current_rank=next(
-                (item.rank for item in items if item.is_current_user), None
-            ),
+            current_rank=next((item.rank for item in items if item.is_current_user), None),
             leading_labx_score=max((item.points for item in items), default=0),
             your_labx_points=viewer.points,
         ),

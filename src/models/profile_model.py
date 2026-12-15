@@ -6,7 +6,7 @@ from uuid import UUID, uuid4
 from sqlalchemy import Boolean, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, Uuid
 from sqlalchemy.orm import Mapped, mapped_column
 
-from database import base
+from database.database import base
 from src.models.base import ER_ENUM, JSON_VALUE, AuditColumns, database_now
 
 

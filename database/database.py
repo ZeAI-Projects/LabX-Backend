@@ -1,3 +1,5 @@
+"""Database connections, shared ORM metadata and async session dependency."""
+
 from collections.abc import AsyncIterator
 from functools import lru_cache
 

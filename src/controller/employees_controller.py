@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.models.employee_schemas import EmployeeResponse
 from src.service import employee_service
 from src.utils.helper_utils import send_response
-from src.validators.employee_validations import EmployeeListParams
+from src.validators.validator import EmployeeListParams
 
 
 async def get_employee_details(request: Request, database: AsyncSession):

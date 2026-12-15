@@ -14,18 +14,24 @@ ROADMAP_STATUSES = (
 LEADERBOARD_STAGES = ("Discover", "Validate", "Build", "Launch", "Grow")
 ACHIEVEMENT_CATEGORIES = ("Consistency", "Events", "General", "Missions", "Roadmap", "Social Interaction")
 ACHIEVEMENT_SORTS = (
-    ("highest_progress", "Highest progress"), ("name_asc", "Name A to Z"),
-    ("recently_earned", "Recently earned"), ("name_desc", "Name Z to A"),
+    ("highest_progress", "Highest progress"),
+    ("name_asc", "Name A to Z"),
+    ("recently_earned", "Recently earned"),
+    ("name_desc", "Name Z to A"),
 )
 EVENT_SORTS = (("soonest_first", "Soonest first"), ("latest_first", "Latest first"))
 LEGACY_EVENT_FORMATS = ("Online", "In person", "Hybrid")
 COLLABORATION_AVAILABILITY = (
-    ("unspecified", "Not specified"), ("open", "Open to collaboration"),
-    ("selective", "Open to selected opportunities"), ("unavailable", "Not available currently"),
+    ("unspecified", "Not specified"),
+    ("open", "Open to collaboration"),
+    ("selective", "Open to selected opportunities"),
+    ("unavailable", "Not available currently"),
 )
 FUNDRAISING_STATUS = (
-    ("undisclosed", "Prefer not to disclose"), ("not_raising", "Not raising"),
-    ("preparing", "Preparing to raise"), ("raising", "Raising"),
+    ("undisclosed", "Prefer not to disclose"),
+    ("not_raising", "Not raising"),
+    ("preparing", "Preparing to raise"),
+    ("raising", "Raising"),
 )
 
 

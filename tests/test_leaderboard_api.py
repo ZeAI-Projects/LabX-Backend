@@ -13,7 +13,7 @@ import pytest
 import yaml
 from jsonschema import Draft4Validator, FormatChecker
 
-from database import get_db_session
+from database.database import get_db_session
 from main import app
 from src.repository import leaderboard_repository as repo
 from src.service import auth_service as auth

@@ -1,0 +1,639 @@
+{
+  "info": {
+    "_postman_id": "eff42f81-1cf8-5820-aa33-819e07b2ca72",
+    "name": "LabX - Six APIs - Manual Writes",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Send requests individually: these PUT/POST operations modify the selected real test account. Profile: capture, change, verify and restore the display name; optional avatar upload/removal. Founder Passport: inspect, save draft (200), verify, submit with evidence (202), verify. Do not run this entire collection unattended. The files contain no selected upload paths, credentials or private account emails. See each request description and README.md."
+  },
+  "auth": {
+    "type": "noauth"
+  },
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "const base = pm.environment.get('base_url');",
+          "const caller = pm.environment.get('expected_user_id');",
+          "if (!base || !caller) {",
+          "    console.error('Select LabX - Sriram - Six APIs or LabX - Deshikh - Six APIs in the active environment selector.');",
+          "    pm.execution.skipRequest();",
+          "}"
+        ]
+      }
+    }
+  ],
+  "item": [
+    {
+      "name": "01 - Profile edits - send individually",
+      "item": [
+        {
+          "name": "01 - Capture current profile before edits",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/profiles",
+            "description": "GET the selected account profile and save its current display name in original_display_name_json. Run once before requests 02-04. Do not run this capture again until the original name has been restored. Expected 200."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function verify(name, condition, details) { pm.test(name, function () { if (!condition) throw new Error(details || name); }); }",
+                  "const body = pm.response.json();",
+                  "const errorDetail = typeof body.error === 'string' ? body.error : (body.message || '');",
+                  "verify('HTTP 200', pm.response.code === 200, 'Expected HTTP 200; received ' + pm.response.code + '. ' + errorDetail);",
+                  "verify('Request ID matches header', !!body.request_id && body.request_id === pm.response.headers.get('X-Request-ID'));",
+                  "verify('Response is not cached', pm.response.headers.get('Cache-Control') === 'no-store');",
+                  "if (pm.response.code === 200) {",
+                  "const p = body.data;",
+                  "verify('Owner view', p.profileType === 'SELF');",
+                  "verify('Correct environment account', p.profile_details.user_uuid === pm.environment.get('expected_user_id'));",
+                  "verify('Own email available', typeof p.profile_details.email === 'string');",
+                  "pm.environment.set('search_term', encodeURIComponent(p.profile_details.display_name));",
+                  "pm.environment.set('original_display_name_json', JSON.stringify(p.profile_details.display_name));",
+                  "pm.environment.set('profile_user_name', p.profile_details.user_name);",
+                  "pm.environment.set('profile_display_name', p.profile_details.display_name);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "02 - Change display name",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/profiles",
+            "description": "Changes the selected real test account display name. First run request 01, then set new_display_name in the selected environment. The pre-request script generates the JSON body. Expected 200; request 04 restores the original name.",
+            "body": {
+              "mode": "raw",
+              "raw": "{{profile_update_body}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.environment.get('original_display_name_json')) {",
+                  "    console.error('Send Capture current profile before edits first so the original name can be restored.');",
+                  "    pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.variables.set('profile_update_body', JSON.stringify({profile: {display_name: pm.environment.get('new_display_name')}}));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function verify(name, condition, details) { pm.test(name, function () { if (!condition) throw new Error(details || name); }); }",
+                  "const body = pm.response.json();",
+                  "const errorDetail = typeof body.error === 'string' ? body.error : (body.message || '');",
+                  "verify('HTTP 200', pm.response.code === 200, 'Expected HTTP 200; received ' + pm.response.code + '. ' + errorDetail);",
+                  "verify('Request ID matches header', !!body.request_id && body.request_id === pm.response.headers.get('X-Request-ID'));",
+                  "verify('Response is not cached', pm.response.headers.get('Cache-Control') === 'no-store');",
+                  "if (pm.response.code === 200) {",
+                  "verify('Correct account updated', body.data.profile_details.user_uuid === pm.environment.get('expected_user_id'));",
+                  "verify('Owner response', body.data.profileType === 'SELF');",
+                  "verify('Display name saved', body.data.profile_details.display_name === pm.environment.get('new_display_name'));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "03 - Verify name persists",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/profiles",
+            "description": "GET the selected account after request 02. Confirms its saved display name matches new_display_name and its UUID matches the active environment. Expected 200. Does not overwrite the captured original name."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function verify(name, condition, details) { pm.test(name, function () { if (!condition) throw new Error(details || name); }); }",
+                  "const body = pm.response.json();",
+                  "const errorDetail = typeof body.error === 'string' ? body.error : (body.message || '');",
+                  "verify('HTTP 200', pm.response.code === 200, 'Expected HTTP 200; received ' + pm.response.code + '. ' + errorDetail);",
+                  "verify('Request ID matches header', !!body.request_id && body.request_id === pm.response.headers.get('X-Request-ID'));",
+                  "verify('Response is not cached', pm.response.headers.get('Cache-Control') === 'no-store');",
+                  "if (pm.response.code === 200) {",
+                  "verify('Correct account updated', body.data.profile_details.user_uuid === pm.environment.get('expected_user_id'));",
+                  "verify('Owner response', body.data.profileType === 'SELF');",
+                  "verify('Saved name persisted', body.data.profile_details.display_name === pm.environment.get('new_display_name'));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "04 - Restore original display name",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/profiles",
+            "description": "Restores the original display name captured by request 01 in this same environment. Run after requests 02 and 03. Expected 200. Requires original_display_name_json; do not replace it with a guessed name.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"profile\":{\"display_name\":{{original_display_name_json}}}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (!pm.environment.get('original_display_name_json')) {",
+                  "    console.error('No original name is saved in this environment. Send Capture current profile before editing.');",
+                  "    pm.execution.skipRequest();",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function verify(name, condition, details) { pm.test(name, function () { if (!condition) throw new Error(details || name); }); }",
+                  "const body = pm.response.json();",
+                  "const errorDetail = typeof body.error === 'string' ? body.error : (body.message || '');",
+                  "verify('HTTP 200', pm.response.code === 200, 'Expected HTTP 200; received ' + pm.response.code + '. ' + errorDetail);",
+                  "verify('Request ID matches header', !!body.request_id && body.request_id === pm.response.headers.get('X-Request-ID'));",
+                  "verify('Response is not cached', pm.response.headers.get('Cache-Control') === 'no-store');",
+                  "if (pm.response.code === 200) {",
+                  "verify('Correct account updated', body.data.profile_details.user_uuid === pm.environment.get('expected_user_id'));",
+                  "verify('Owner response', body.data.profileType === 'SELF');",
+                  "verify('Original name restored', JSON.stringify(body.data.profile_details.display_name) === pm.environment.get('original_display_name_json'));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "05 - Upload avatar - storage setup required",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/profiles",
+            "description": "CURRENT BLOCKER: profile-media Storage bucket is missing; its public creation is awaiting approval. A 503 is a failure, not a successful upload. After storage is ready, choose a local PNG/JPEG no larger than 512 KiB for avatar_image; keep profile as the text {}. Let Postman set multipart Content-Type, save the file selection, and send this request individually. Expected success is 200. The file path is intentionally not bundled.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "profile",
+                  "value": "{}",
+                  "type": "text",
+                  "contentType": "application/json"
+                },
+                {
+                  "key": "avatar_image",
+                  "type": "file",
+                  "src": ""
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function verify(name, condition, details) { pm.test(name, function () { if (!condition) throw new Error(details || name); }); }",
+                  "const body = pm.response.json();",
+                  "const errorDetail = typeof body.error === 'string' ? body.error : (body.message || '');",
+                  "verify('HTTP 200', pm.response.code === 200, 'Expected HTTP 200; received ' + pm.response.code + '. ' + errorDetail);",
+                  "verify('Request ID matches header', !!body.request_id && body.request_id === pm.response.headers.get('X-Request-ID'));",
+                  "verify('Response is not cached', pm.response.headers.get('Cache-Control') === 'no-store');",
+                  "if (pm.response.code === 200) {",
+                  "verify('Correct account updated', body.data.profile_details.user_uuid === pm.environment.get('expected_user_id'));",
+                  "verify('Owner response', body.data.profileType === 'SELF');",
+                  "verify('Avatar URL returned', typeof body.data.profile_details.avatar_url === 'string');",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "06 - Remove current avatar",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/profiles",
+            "description": "Sets the selected account avatar reference to null. Expected 200 and avatar_url null. This changes the real profile and does not restore an earlier avatar. Send only when you intend to clear the avatar.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"profile\":{\"avatar\":null}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function verify(name, condition, details) { pm.test(name, function () { if (!condition) throw new Error(details || name); }); }",
+                  "const body = pm.response.json();",
+                  "const errorDetail = typeof body.error === 'string' ? body.error : (body.message || '');",
+                  "verify('HTTP 200', pm.response.code === 200, 'Expected HTTP 200; received ' + pm.response.code + '. ' + errorDetail);",
+                  "verify('Request ID matches header', !!body.request_id && body.request_id === pm.response.headers.get('X-Request-ID'));",
+                  "verify('Response is not cached', pm.response.headers.get('Cache-Control') === 'no-store');",
+                  "if (pm.response.code === 200) {",
+                  "verify('Correct account updated', body.data.profile_details.user_uuid === pm.environment.get('expected_user_id'));",
+                  "verify('Owner response', body.data.profileType === 'SELF');",
+                  "verify('Avatar removed', body.data.profile_details.avatar_url === null);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "02 - Founder Passport - send individually",
+      "item": [
+        {
+          "id": "4d1752e0-cfcc-5875-8e1c-0ab695df7c9e",
+          "name": "01 - Inspect current Passport before editing",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/founder-passport",
+            "description": "Read the current application before making changes. Run the Profile capture first to verify its account. This GET does not create a backup or change the application."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function verify(name, condition, details) {",
+                  "    pm.test(name, function () { if (!condition) throw new Error(details || name); });",
+                  "}",
+                  "const body = pm.response.json();",
+                  "const errorDetail = typeof body.error === 'string' ? body.error : (body.message || '');",
+                  "verify('HTTP 200', pm.response.code === 200, 'Expected HTTP 200; received ' + pm.response.code + '. ' + errorDetail);",
+                  "verify('Request ID matches header', !!body.request_id && body.request_id === pm.response.headers.get('X-Request-ID'));",
+                  "verify('Response is not cached', pm.response.headers.get('Cache-Control') === 'no-store');",
+                  "if (pm.response.code === 200) {",
+                  "",
+                  "const passport = body.data;",
+                  "verify('Passport information returned', !!passport.passport_information);",
+                  "verify('Application details returned', !!passport.application && typeof passport.application.details === 'object');",
+                  "verify('Application timeline returned', !!passport.application_time && Array.isArray(passport.application_time.timeline));",
+                  "verify('Valid application status', ['not_applied', 'draft', 'submitted', 'under_review', 'more_info', 'eligible', 'interview_scheduled', 'interview_complete', 'approved', 'rejected', 'renewal_due'].includes(passport.application.status));",
+                  "verify('Linked project choices returned', Array.isArray(passport.application.linked_project_options));",
+                  "verify('Passport issued flag is boolean', typeof passport.passport_information.passport_issued === 'boolean');",
+                  "const expectedUsername = pm.environment.get('profile_user_name');",
+                  "if (expectedUsername) verify('Passport belongs to captured profile', passport.passport_information.user_name === expectedUsername);",
+                  "",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "b03599fc-8755-5af9-a83d-bcd4b6a9bc2a",
+          "name": "02 - Save Passport draft - changes application",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/founder-passport",
+            "description": "Updates the selected real test account's existing Passport application in place and sets its status to draft. Uses the passport_* environment fields; blank fields are omitted. No file is required. Expected 200. Send intentionally: this does not back up or restore the previous application or review state. Protected applications return 409.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "type",
+                  "value": "draft",
+                  "type": "text"
+                },
+                {
+                  "key": "passport_details",
+                  "value": "{{passport_details_json}}",
+                  "type": "text",
+                  "contentType": "application/json"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const details = {};",
+                  "for (const field of ['legal_name', 'contact_email', 'country', 'founder_story']) {",
+                  "    const value = String(pm.environment.get('passport_' + field) || '').trim();",
+                  "    if (value) details[field] = value;",
+                  "}",
+                  "const project = String(pm.environment.get('passport_linked_project_id') || '').trim();",
+                  "if (project) details.linked_project_id = project;",
+                  "pm.variables.set('passport_details_json', JSON.stringify(details));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function verify(name, condition, details) {",
+                  "    pm.test(name, function () { if (!condition) throw new Error(details || name); });",
+                  "}",
+                  "const body = pm.response.json();",
+                  "const errorDetail = typeof body.error === 'string' ? body.error : (body.message || '');",
+                  "verify('HTTP 200', pm.response.code === 200, 'Expected HTTP 200; received ' + pm.response.code + '. ' + errorDetail);",
+                  "verify('Request ID matches header', !!body.request_id && body.request_id === pm.response.headers.get('X-Request-ID'));",
+                  "verify('Response is not cached', pm.response.headers.get('Cache-Control') === 'no-store');",
+                  "if (pm.response.code === 200) {",
+                  "verify('Numeric success status', body.status === 200);",
+                  "verify('Correct founder application saved', body.data.user_id === pm.environment.get('expected_user_id'));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "b2ed3f17-9241-57ff-a045-61215d25ad6c",
+          "name": "03 - Verify Passport draft",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/founder-passport",
+            "description": "Run after Save Passport draft. Expected 200 and application.status=draft."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function verify(name, condition, details) {",
+                  "    pm.test(name, function () { if (!condition) throw new Error(details || name); });",
+                  "}",
+                  "const body = pm.response.json();",
+                  "const errorDetail = typeof body.error === 'string' ? body.error : (body.message || '');",
+                  "verify('HTTP 200', pm.response.code === 200, 'Expected HTTP 200; received ' + pm.response.code + '. ' + errorDetail);",
+                  "verify('Request ID matches header', !!body.request_id && body.request_id === pm.response.headers.get('X-Request-ID'));",
+                  "verify('Response is not cached', pm.response.headers.get('Cache-Control') === 'no-store');",
+                  "if (pm.response.code === 200) {",
+                  "",
+                  "const passport = body.data;",
+                  "verify('Passport information returned', !!passport.passport_information);",
+                  "verify('Application details returned', !!passport.application && typeof passport.application.details === 'object');",
+                  "verify('Application timeline returned', !!passport.application_time && Array.isArray(passport.application_time.timeline));",
+                  "verify('Valid application status', ['not_applied', 'draft', 'submitted', 'under_review', 'more_info', 'eligible', 'interview_scheduled', 'interview_complete', 'approved', 'rejected', 'renewal_due'].includes(passport.application.status));",
+                  "verify('Linked project choices returned', Array.isArray(passport.application.linked_project_options));",
+                  "verify('Passport issued flag is boolean', typeof passport.passport_information.passport_issued === 'boolean');",
+                  "const expectedUsername = pm.environment.get('profile_user_name');",
+                  "if (expectedUsername) verify('Passport belongs to captured profile', passport.passport_information.user_name === expectedUsername);",
+                  "",
+                  "verify('Draft persisted', passport.application.status === 'draft');",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "f2785526-ef4a-5483-920b-48e15fca3d14",
+          "name": "04 - Submit Passport - select evidence file first",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/founder-passport",
+            "description": "Submits the selected real test account's application for review. Fill passport_legal_name, passport_contact_email, passport_country and passport_founder_story in the active environment. Select a local evidence file in Body > form-data > evidence_files and save the request before sending. A working private passport-evidence bucket is required. This request explicitly confirms the application with applicant_confirmation=true. Expected 202 Accepted, not 200. A 503 is a storage failure and must not be accepted as success. Protected applications return 409.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "type",
+                  "value": "submit",
+                  "type": "text"
+                },
+                {
+                  "key": "passport_details",
+                  "value": "{{passport_details_json}}",
+                  "type": "text",
+                  "contentType": "application/json"
+                },
+                {
+                  "key": "submission_details",
+                  "value": "{\"applicant_confirmation\":true}",
+                  "type": "text",
+                  "contentType": "application/json"
+                },
+                {
+                  "key": "evidence_files",
+                  "type": "file",
+                  "src": "",
+                  "description": "Select a local PDF/PNG/JPEG before Send; 1 MiB per file, 3 files and 2 MiB total including retained evidence."
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const required = ['legal_name', 'contact_email', 'country', 'founder_story'];",
+                  "const missing = required.filter(field => !String(pm.environment.get('passport_' + field) || '').trim());",
+                  "if (missing.length) {",
+                  "    console.error('Fill these environment values before submitting: ' + missing.map(field => 'passport_' + field).join(', '));",
+                  "    pm.execution.skipRequest();",
+                  "}",
+                  "",
+                  "const details = {};",
+                  "for (const field of ['legal_name', 'contact_email', 'country', 'founder_story']) {",
+                  "    const value = String(pm.environment.get('passport_' + field) || '').trim();",
+                  "    if (value) details[field] = value;",
+                  "}",
+                  "const project = String(pm.environment.get('passport_linked_project_id') || '').trim();",
+                  "if (project) details.linked_project_id = project;",
+                  "pm.variables.set('passport_details_json', JSON.stringify(details));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function verify(name, condition, details) {",
+                  "    pm.test(name, function () { if (!condition) throw new Error(details || name); });",
+                  "}",
+                  "const body = pm.response.json();",
+                  "const errorDetail = typeof body.error === 'string' ? body.error : (body.message || '');",
+                  "verify('HTTP 202', pm.response.code === 202, 'Expected HTTP 202; received ' + pm.response.code + '. ' + errorDetail);",
+                  "verify('Request ID matches header', !!body.request_id && body.request_id === pm.response.headers.get('X-Request-ID'));",
+                  "verify('Response is not cached', pm.response.headers.get('Cache-Control') === 'no-store');",
+                  "if (pm.response.code === 202) {",
+                  "verify('Numeric success status', body.status === 202);",
+                  "verify('Correct founder application saved', body.data.user_id === pm.environment.get('expected_user_id'));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "id": "dbde3d29-ec62-5157-bece-a7df08f1eaa1",
+          "name": "05 - Verify Passport submission",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{base_url}}/api/v1/founder-passport",
+            "description": "Run immediately after a successful 202 submission. Expected 200 and submitted/review status. Private evidence signing must be configured."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function verify(name, condition, details) {",
+                  "    pm.test(name, function () { if (!condition) throw new Error(details || name); });",
+                  "}",
+                  "const body = pm.response.json();",
+                  "const errorDetail = typeof body.error === 'string' ? body.error : (body.message || '');",
+                  "verify('HTTP 200', pm.response.code === 200, 'Expected HTTP 200; received ' + pm.response.code + '. ' + errorDetail);",
+                  "verify('Request ID matches header', !!body.request_id && body.request_id === pm.response.headers.get('X-Request-ID'));",
+                  "verify('Response is not cached', pm.response.headers.get('Cache-Control') === 'no-store');",
+                  "if (pm.response.code === 200) {",
+                  "",
+                  "const passport = body.data;",
+                  "verify('Passport information returned', !!passport.passport_information);",
+                  "verify('Application details returned', !!passport.application && typeof passport.application.details === 'object');",
+                  "verify('Application timeline returned', !!passport.application_time && Array.isArray(passport.application_time.timeline));",
+                  "verify('Valid application status', ['not_applied', 'draft', 'submitted', 'under_review', 'more_info', 'eligible', 'interview_scheduled', 'interview_complete', 'approved', 'rejected', 'renewal_due'].includes(passport.application.status));",
+                  "verify('Linked project choices returned', Array.isArray(passport.application.linked_project_options));",
+                  "verify('Passport issued flag is boolean', typeof passport.passport_information.passport_issued === 'boolean');",
+                  "const expectedUsername = pm.environment.get('profile_user_name');",
+                  "if (expectedUsername) verify('Passport belongs to captured profile', passport.passport_information.user_name === expectedUsername);",
+                  "",
+                  "verify('Application submitted for review', ['submitted', 'under_review', 'more_info', 'eligible', 'interview_scheduled', 'interview_complete', 'approved', 'rejected'].includes(passport.application.status));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

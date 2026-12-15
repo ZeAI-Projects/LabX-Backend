@@ -1,0 +1,17 @@
+{
+  "method": "HTTP/JavaScript harness; only GET requests sent to real accounts",
+  "results": [
+    {
+      "account": "Sriram",
+      "requests": 32,
+      "assertions": 192,
+      "failures": []
+    },
+    {
+      "account": "Deshikh",
+      "requests": 32,
+      "assertions": 192,
+      "failures": []
+    }
+  ]
+}

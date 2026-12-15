@@ -1,8 +1,39 @@
-"""Pure mapping of ER-backed profile data to the unified API contract."""
+"""Profile request parsing and response mapping shared by the HTTP and service layers."""
+
+from uuid import UUID
+
+from fastapi import Request
 
 from src.models.profile_model import User
-from src.models.profile_schemas import ProfileReadData
+from src.models.profile_schemas import ProfileReadData, ProfileUpdateFields, ProfileUpdateRequest
+from src.models.upload_model import PreparedUpload
 from src.utils.dates import as_utc
+from src.utils.request_utils import bounded_form, json_body, json_part
+from src.validators.validator import (
+    image_part,
+    json_avatar,
+    validate_multipart_avatar,
+    validate_profile_body,
+    validate_profile_fields,
+    validate_profile_multipart,
+)
+
+
+async def parse_profile_update(
+    request: Request, owner: UUID
+) -> tuple[ProfileUpdateFields, PreparedUpload | None]:
+    """Parse the two supported transports into the same validated edit and optional file."""
+    content_type = request.headers.get("content-type", "").split(";", 1)[0].strip().lower()
+    if content_type == "application/json":
+        payload = await json_body(request, ProfileUpdateRequest, validate_fields=validate_profile_body)
+        return payload.profile, await json_avatar(payload.profile.avatar, owner)
+    async with bounded_form(request, {"profile", "avatar_image", "banner_image"}) as form:
+        validate_profile_multipart(form)
+        profile = await json_part(
+            form, "profile", ProfileUpdateFields, required=True, validate_fields=validate_profile_fields
+        )
+        validate_multipart_avatar(profile)
+        return profile, await image_part(form, "avatar_image", owner)
 
 
 def profile_view(

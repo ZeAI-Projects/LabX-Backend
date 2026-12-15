@@ -17,14 +17,14 @@ from fastapi.exceptions import RequestValidationError
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from starlette.exceptions import HTTPException
 
-from database import base, get_db_session
-from src.application import request_context
-from src.controllers.profiles_controller import get_profile
+from database.database import base, get_db_session
 from src.models.common_schemas import ApiResponse, ErrorResponse
 from src.models.profile_model import User
 from src.models.profile_schemas import ProfileReadData
+from src.routes.routes import get_profile
 from src.service.auth_service import AuthenticatedUser, get_current_user
 from src.utils.api_errors import ApiError, api_error_handler, http_error_handler, validation_error_handler
+from src.utils.request_utils import request_context
 
 SAMPLE_USERS = {
     "founder": {
