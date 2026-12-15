@@ -1,6 +1,7 @@
 from functools import lru_cache
+from typing import Literal
 
-from pydantic import Field, HttpUrl
+from pydantic import Field, HttpUrl, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -10,7 +11,25 @@ class Settings(BaseSettings):
     supabase_service_role_key: str = Field(default="", repr=False)
     supabase_secret_key: str = Field(default="", repr=False)
     database_url: str = Field(repr=False)
+    jwt_secret_key: str = Field(min_length=32, repr=False)
+    jwt_algorithm: Literal["HS256", "HS384", "HS512"] = "HS256"
+    access_token_expire_minutes: int = Field(default=30, gt=0)
+    refresh_token_expire_minutes: int = Field(default=60, gt=0)
     frontend_origins: str = ""
+
+    @model_validator(mode="after")
+    def validate_jwt_secret_key_length(self) -> "Settings":
+        minimum_key_bytes = {
+            "HS256": 32,
+            "HS384": 48,
+            "HS512": 64,
+        }[self.jwt_algorithm]
+        if len(self.jwt_secret_key.encode("utf-8")) < minimum_key_bytes:
+            raise ValueError(
+                f"JWT secret key must be at least {minimum_key_bytes} bytes "
+                f"for {self.jwt_algorithm}"
+            )
+        return self
 
     @property
     def storage_server_key(self) -> str:

@@ -1,7 +1,9 @@
 import logging
+from typing import Any
 
 from fastapi import FastAPI, Request, status
 from fastapi.openapi.utils import get_openapi
+from fastapi.responses import JSONResponse
 import uvicorn
 
 from src.routes.routes import router
@@ -18,7 +20,10 @@ app.include_router(router, prefix="/api/v1")
 
 
 @app.exception_handler(Exception)
-async def handle_unexpected_exception(request: Request, exc: Exception):
+async def handle_unexpected_exception(
+    request: Request,
+    exc: Exception,
+) -> JSONResponse:
     """Return a consistent response for uncaught application exceptions."""
     logger.exception(
         "Unhandled exception while processing %s %s",
@@ -33,7 +38,9 @@ async def handle_unexpected_exception(request: Request, exc: Exception):
         error_code="INTERNAL_SERVER_ERROR",
     )
 
-def custom_openapi():
+
+def custom_openapi() -> dict[str, Any]:
+    """Build the OpenAPI schema with the application's bearer-token schemes."""
     if app.openapi_schema is not None:
         return app.openapi_schema
 

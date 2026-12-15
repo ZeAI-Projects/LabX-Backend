@@ -5,6 +5,8 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
+from src.models.auth_model import UserRole
+
 
 class EmployeeResponse(BaseModel):
     employee_id: uuid.UUID
@@ -18,14 +20,6 @@ class EmployeeResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
-class RegisterRequest(BaseModel):
-    full_name: str = Field(min_length=1, max_length=200)
-    role: uuid.UUID
-    email: EmailStr
-    password: str = Field(min_length=1)
-    remember_me: bool
-
-
 class LoginRequest(BaseModel):
     email: EmailStr
     password: str = Field(min_length=1)
@@ -36,16 +30,26 @@ class VerifyOtpRequest(BaseModel):
     otp: str = Field(pattern=r"^[0-9]{1,10}$")
 
 
+class SendOtpRequest(BaseModel):
+    email: EmailStr
+
+
 class AuthUserProfile(BaseModel):
     email: str
     user_name: str
     full_name: str
-    role: str
+    role: UserRole
 
     model_config = ConfigDict(from_attributes=True)
 
 
 class AuthTokenData(BaseModel):
+    access_token: str
+    refresh_token: str
+    user_details: AuthUserProfile
+
+
+class RegistrationData(BaseModel):
     access_token: str
     refresh_token: str
     user_details: AuthUserProfile
@@ -63,7 +67,7 @@ class AuthEnvelope(BaseModel):
 class RegistrationResponse(BaseModel):
     status: int
     message: str
-    data: AuthTokenData | dict[str, Any] | None
+    data: RegistrationData | None
     request_id: uuid.UUID
     timestamp: str
     error: str | None = None

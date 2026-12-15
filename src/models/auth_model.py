@@ -27,9 +27,9 @@ class AdminRole(str, enum.Enum):
 
 
 class UserRole(str, enum.Enum):
-    FOUNDER = "FOUNDER"
-    MENTOR = "MENTOR"
-    INVESTOR = "INVESTOR"
+    FOUNDER = "founder"
+    INVESTOR = "investor"
+    MENTOR = "mentor"
 
 
 class UserVerificationStatus(str, enum.Enum):

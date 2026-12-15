@@ -1,17 +1,70 @@
-import re
-import uuid
+from typing import TypedDict
+
+from pydantic import EmailStr, TypeAdapter, ValidationError
+
+from src.models.auth_model import UserRole
+
+_EMAIL_ADAPTER = TypeAdapter(EmailStr)
 
 
-FOUNDER_ROLE_ID = uuid.UUID("550e8400-e29b-41d4-a716-446655440002")
+class RegistrationPayload(TypedDict):
+    full_name: str
+    role: UserRole
+    email: str
+    password: str
+    remember_me: bool
 
 
-def validate_role(role_id: uuid.UUID) -> str | None:
-    if role_id != FOUNDER_ROLE_ID:
-        return "Unsupported role"
+def validate_role(role: str) -> str | None:
+    try:
+        UserRole(role.lower())
+    except ValueError:
+        allowed_roles = ", ".join(user_role.value for user_role in UserRole)
+        return f"Role must be one of: {allowed_roles}"
     return None
 
 
-def validate_otp(otp: str) -> str | None:
-    if re.fullmatch(r"[0-9]{1,10}", otp) is None:
-        return "OTP must contain between 1 and 10 digits"
-    return None
+def validate_registration(
+    payload: object,
+) -> RegistrationPayload | str:
+    if not isinstance(payload, dict):
+        return "Request body must be a JSON object"
+
+    full_name = payload.get("full_name")
+    if not isinstance(full_name, str):
+        return "Full name is required and must be a string"
+    if not full_name.strip():
+        return "Full name is required"
+    if len(full_name) > 200:
+        return "Full name must be at most 200 characters"
+
+    role = payload.get("role")
+    if not isinstance(role, str):
+        return "Role is required and must be a string"
+    role_error = validate_role(role)
+    if role_error is not None:
+        return role_error
+
+    email = payload.get("email")
+    if not isinstance(email, str):
+        return "Email is required and must be a string"
+    try:
+        normalized_email = str(_EMAIL_ADAPTER.validate_python(email))
+    except ValidationError:
+        return "Email must be a valid email address"
+
+    password = payload.get("password")
+    if not isinstance(password, str) or not password:
+        return "Password is required and must be a non-empty string"
+
+    remember_me = payload.get("remember_me")
+    if not isinstance(remember_me, bool):
+        return "Remember me is required and must be a boolean"
+
+    return {
+        "full_name": full_name,
+        "role": UserRole(role.lower()),
+        "email": normalized_email,
+        "password": password,
+        "remember_me": remember_me,
+    }
