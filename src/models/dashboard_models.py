@@ -45,11 +45,6 @@ class ProgressStatus(str, Enum):
     COMPLETED = "COMPLETED"
 
 
-class QuestStatus(str, Enum):
-    PENDING = "PENDING"
-    COMPLETED = "COMPLETED"
-
-
 USER_ROLE_ENUM = ENUM(
     UserRole,
     name="user_role_enum",
@@ -74,14 +69,6 @@ PROGRESS_STATUS_ENUM = ENUM(
     create_type=False,
     values_callable=lambda enum_type: [member.value for member in enum_type],
 )
-QUEST_STATUS_ENUM = ENUM(
-    QuestStatus,
-    name="quest_status_enum",
-    create_type=False,
-    values_callable=lambda enum_type: [member.value for member in enum_type],
-)
-
-
 class User(base):
     __tablename__ = "users"
 
@@ -114,11 +101,6 @@ class User(base):
         server_default=text("FALSE"),
     )
     labx_points: Mapped[int] = mapped_column(
-        Integer,
-        nullable=False,
-        server_default=text("0"),
-    )
-    labx_coins: Mapped[int] = mapped_column(
         Integer,
         nullable=False,
         server_default=text("0"),
@@ -426,12 +408,6 @@ class UserQuest(base):
     quest_uuid: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("quests.id"), nullable=False)
     user_uuid: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
     user_quest_description: Mapped[str | None] = mapped_column(Text, nullable=True)
-    quest_status: Mapped[QuestStatus] = mapped_column(
-        QUEST_STATUS_ENUM,
-        nullable=False,
-        server_default=text("'PENDING'::quest_status_enum"),
-    )
-    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=False), nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("TRUE"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=False), nullable=False)
     created_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)

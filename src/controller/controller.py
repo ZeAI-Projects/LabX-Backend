@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.service import service
 from src.utils.helper_utils import utc_timestamp
+from src.models.schemas import DashboardDashboardData
 
 
 async def get_dashboard(
@@ -41,12 +42,14 @@ async def get_dashboard(
             detail="No dashboard data was found for the authenticated user",
         )
 
+    validated_data = DashboardDashboardData.model_validate(dashboard)
+
     return JSONResponse(
         status_code=status.HTTP_200_OK,
         content={
             "status": status.HTTP_200_OK,
             "message": "Dashboard retrieved successfully",
-            "data": jsonable_encoder(dashboard),
+            "data": jsonable_encoder(validated_data),
             "request_id": str(uuid.uuid4()),
             "timestamp": utc_timestamp(),
         },

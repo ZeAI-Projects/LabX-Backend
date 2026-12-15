@@ -1,3 +1,4 @@
+
 import uuid
 from datetime import date, datetime
 
@@ -5,9 +6,10 @@ from pydantic import BaseModel
 
 
 class DashboardDashboardKPI(BaseModel):
-    daily_quest: str
+    # labx_coins is null until the ER/live schema confirms a source column.
+    daily_quest: str | None = None
     labx_points: int
-    labx_coins: int
+    labx_coins: int | None = None
     global_rank: int | None = None
     domain_rank: int | None = None
 
@@ -19,12 +21,21 @@ class DashboardProjectDetails(BaseModel):
     next_activity: str | None = None
 
 
+class DashboardOverallProgress(BaseModel):
+    progress_percentage: float
+
+
+class DashboardMissionSummary(BaseModel):
+    completed_missions: int
+    remaining_missions: int
+
+
 class DashboardProjectProgression(BaseModel):
     project_id: uuid.UUID
     project_name: str
     project_details: DashboardProjectDetails
-    overall_progress: dict
-    mission_summary: dict
+    overall_progress: DashboardOverallProgress
+    mission_summary: DashboardMissionSummary
 
 
 class DashboardRoadmapStage(BaseModel):
@@ -37,7 +48,7 @@ class DashboardRoadmapStage(BaseModel):
 
 
 class DashboardRoadmapOverview(BaseModel):
-    roadmaps_ready: int
+    roadmaps_ready: int | None = None
     total_roadmaps: int
     assessments_in_progress: int
     covered_levels: int
@@ -101,5 +112,37 @@ class ErrorResponse(BaseModel):
     status: int
     message: str
     error: str
+    request_id: uuid.UUID
+    timestamp: datetime
+
+
+class DailyQuestItem(BaseModel):
+    quest_uuid: uuid.UUID
+    quest_name: str
+    duration: str
+    reward: int
+
+
+class DailyQuestListData(BaseModel):
+    quests: list[DailyQuestItem]
+
+
+class DailyQuestListResponse(BaseModel):
+    status: int
+    message: str
+    data: DailyQuestListData
+    request_id: uuid.UUID
+    timestamp: datetime
+
+
+class DailyQuestCompletionRequest(BaseModel):
+    quest_uuid: uuid.UUID
+    quest_description: str
+
+
+class DailyQuestCompletionResponse(BaseModel):
+    status: int
+    message: str
+    data: dict
     request_id: uuid.UUID
     timestamp: datetime

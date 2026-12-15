@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 from uuid import UUID
 from typing import Any
 
-from sqlalchemy import and_, func, select
+from sqlalchemy import and_, cast, func, select, String
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.models.dashboard_models import (
@@ -19,14 +19,15 @@ from src.models.dashboard_models import (
     MissionSubmission,
     ProgressStatus,
     Quest,
-    QuestStatus,
     Roadmap,
     RoadmapDetail,
     Stage,
     User,
     UserAchievement,
     UserQuest,
+    UserRole,
 )
+from src.exceptions import DashboardForbiddenError
 
 
 async def get_dashboard(
@@ -40,6 +41,9 @@ async def get_dashboard(
     user = user_result.scalars().first()
     if user is None:
         return None
+    user_role = str(getattr(user.role, "value", user.role)).upper()
+    if user_role != UserRole.FOUNDER.value:
+        raise DashboardForbiddenError("Dashboard access is restricted to Founders")
 
     roadmaps_result = await database.execute(
         select(Roadmap)
@@ -55,24 +59,8 @@ async def get_dashboard(
     else:
         selected = roadmaps[0] if roadmaps else None
 
-    quests_result = await database.execute(
-        select(Quest, UserQuest)
-        .join(UserQuest, UserQuest.quest_uuid == Quest.id)
-        .where(
-            UserQuest.user_uuid == user_id,
-            Quest.is_active.is_(True),
-            UserQuest.is_active.is_(True),
-        )
-    )
-    quest_rows = quests_result.all()
-    completed_quests = sum(
-        1
-        for quest, assignment in quest_rows
-        if isinstance(assignment.quest_status, QuestStatus)
-        and assignment.quest_status == QuestStatus.COMPLETED
-    )
-    quest_count = len(quest_rows)
-    daily_quest = f"{completed_quests}/{quest_count}"
+    # Blocked: the approved ER does not define daily quest status/completion fields.
+    daily_quest = None
 
     rank_result = await database.execute(
         select(
@@ -120,18 +108,21 @@ async def get_dashboard(
             )
         )
         detail_rows = detail_result.all()
-        total_missions = len(detail_rows)
+        unique_mission_ids = {
+            row.RoadmapDetail.mission_id
+            for row in detail_rows
+        }
+        total_missions = len(unique_mission_ids)
 
         completed_missions = 0
         if total_missions:
-            mission_ids = [row.RoadmapDetail.mission_id for row in detail_rows]
             submission_result = await database.execute(
                 select(MissionSubmission.mission_id).where(
                     MissionSubmission.roadmap_id == selected.id,
                     MissionSubmission.user_id == user_id,
                     MissionSubmission.is_active.is_(True),
-                    MissionSubmission.ai_assessment_status == "APPROVED",
-                    MissionSubmission.mission_id.in_(mission_ids),
+                    cast(MissionSubmission.ai_assessment_status, String) == "APPROVED",
+                    MissionSubmission.mission_id.in_(unique_mission_ids),
                 )
             )
             completed_missions = len(set(submission_result.scalars().all()))
@@ -166,19 +157,21 @@ async def get_dashboard(
 
         next_activity = None
         if detail_rows:
-            incomplete = []
-            for row in detail_rows:
-                submission = await database.execute(
-                    select(MissionSubmission.id).where(
-                        MissionSubmission.roadmap_id == selected.id,
-                        MissionSubmission.mission_id == row.Mission.id,
-                        MissionSubmission.user_id == user_id,
-                        MissionSubmission.ai_assessment_status == "APPROVED",
-                        MissionSubmission.is_active.is_(True),
-                    )
+            approved_result = await database.execute(
+                select(MissionSubmission.mission_id).where(
+                    MissionSubmission.roadmap_id == selected.id,
+                    MissionSubmission.user_id == user_id,
+                    MissionSubmission.is_active.is_(True),
+                    cast(MissionSubmission.ai_assessment_status, String) == "APPROVED",
+                    MissionSubmission.mission_id.in_(unique_mission_ids),
                 )
-                if submission.scalar_one_or_none() is None:
-                    incomplete.append(row.Mission)
+            )
+            completed_ids = set(approved_result.scalars().all())
+            incomplete = [
+                row.Mission
+                for row in detail_rows
+                if row.Mission.id not in completed_ids
+            ]
             if incomplete:
                 next_activity = sorted(
                     incomplete,
@@ -209,7 +202,7 @@ async def get_dashboard(
         "kpi": {
             "daily_quest": daily_quest,
             "labx_points": user.labx_points,
-            "labx_coins": user.labx_coins,
+            "labx_coins": None,
             "global_rank": global_rank,
             "domain_rank": domain_rank,
         },
@@ -230,7 +223,7 @@ async def _build_roadmap_overview(
     assessment_result = await database.execute(
         select(func.count(FounderAssessment.id)).where(
             FounderAssessment.user_id == user_id,
-            FounderAssessment.assessment_status == "DRAFT",
+            cast(FounderAssessment.assessment_status, String) == "DRAFT",
             FounderAssessment.is_active.is_(True),
         )
     )
@@ -238,7 +231,7 @@ async def _build_roadmap_overview(
 
     if not roadmap_ids:
         return {
-            "roadmaps_ready": 0,
+            "roadmaps_ready": None,
             "total_roadmaps": 0,
             "assessments_in_progress": assessments_in_progress,
             "covered_levels": 0,
@@ -252,6 +245,14 @@ async def _build_roadmap_overview(
         select(Level, Stage, LevelProgress)
         .join(Stage, Stage.id == Level.stage_id)
         .join(
+            Mission,
+            Mission.level_id == Level.id,
+        )
+        .join(
+            RoadmapDetail,
+            RoadmapDetail.mission_id == Mission.id,
+        )
+        .outerjoin(
             LevelProgress,
             and_(
                 LevelProgress.level_id == Level.id,
@@ -259,7 +260,14 @@ async def _build_roadmap_overview(
                 LevelProgress.is_active.is_(True),
             ),
         )
-        .where(Level.is_active.is_(True), Stage.is_active.is_(True))
+        .where(
+            Level.is_active.is_(True),
+            Stage.is_active.is_(True),
+            RoadmapDetail.roadmap_id.in_(roadmap_ids),
+            RoadmapDetail.user_id == user_id,
+            RoadmapDetail.is_active.is_(True),
+        )
+        .distinct()
     )
     level_rows = level_result.all()
 
@@ -278,7 +286,8 @@ async def _build_roadmap_overview(
     completed_level_ids = {
         row.Level.id
         for row in level_rows
-        if row.LevelProgress.progress_status == ProgressStatus.COMPLETED
+        if row.LevelProgress is not None
+        and row.LevelProgress.progress_status == ProgressStatus.COMPLETED
     }
     covered_levels = len(completed_level_ids)
     stage_rows: dict[UUID, dict[str, Any]] = {}
@@ -322,7 +331,7 @@ async def _build_roadmap_overview(
     covered_stages = sum(1 for stage in stages if stage["status"] == "Covered")
 
     return {
-        "roadmaps_ready": 0,
+        "roadmaps_ready": None,
         "total_roadmaps": len(roadmaps),
         "assessments_in_progress": assessments_in_progress,
         "covered_levels": covered_levels,
@@ -382,54 +391,6 @@ async def _build_achievements(database: AsyncSession, user_id: UUID) -> dict[str
 
 
 async def _build_events(database: AsyncSession, user_id: UUID) -> dict[str, Any]:
-    result = await database.execute(
-        select(Event, EventCategory, EventFormat, EventRegistration)
-        .join(EventCategory, EventCategory.id == Event.event_category_id)
-        .outerjoin(EventFormat, EventFormat.id == Event.event_format_id)
-        .outerjoin(
-            EventRegistration,
-            and_(
-                EventRegistration.event_id == Event.id,
-                EventRegistration.user_id == user_id,
-                EventRegistration.is_active.is_(True),
-            ),
-        )
-        .where(Event.is_active.is_(True))
-        .order_by(Event.starts_at.asc().nullslast(), Event.event_date.asc(), Event.event_time.asc())
-    )
-    rows = result.all()
-    now = datetime.now(timezone.utc).replace(tzinfo=None)
-    for_you = []
-    my_events = []
-
-    for row in rows:
-        event = row.Event
-        registration = row.EventRegistration
-        category = row.EventCategory
-        event_format = row.EventFormat
-        start = event.starts_at or datetime.combine(event.event_date, event.event_time)
-
-        if registration is not None and registration.registration_status == "REGISTERED":
-            registration_status = "registered"
-        elif event.registration_deadline is not None and event.registration_deadline <= now:
-            registration_status = "closed"
-        elif event.starts_at is not None and event.starts_at <= now:
-            registration_status = "closed"
-        else:
-            registration_status = "open"
-
-        item = {
-            "event_uuid": event.id,
-            "event_name": event.event_title,
-            "event_type": category.category_name,
-            "mode": event_format.format_name if event_format is not None else "",
-            "start_date": event.event_date,
-            "registration_status": registration_status,
-        }
-
-        if event.eligibility in ("ALL", "FOUNDER"):
-            for_you.append(item)
-        if registration is not None and registration.registration_status == "REGISTERED":
-            my_events.append(item)
-
-    return {"events_list": {"for_you": for_you, "my_events": my_events}}
+    # Blocked: the authoritative ER does not define all event lifecycle values.
+    # Do not expose or filter events using an unapproved PUBLISHED assumption.
+    return {"events_list": {"for_you": [], "my_events": []}}

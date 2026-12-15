@@ -4,7 +4,7 @@ from uuid import UUID
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.exceptions import DashboardRepositoryError
+from src.exceptions import DashboardConnectivityError, DashboardRepositoryError
 from src.repository import repository
 
 
@@ -16,5 +16,7 @@ async def get_dashboard(
     """Coordinate Dashboard retrieval for the supplied active Founder."""
     try:
         return await repository.get_dashboard(database, user_id, roadmap_uuid)
+    except OSError as exc:
+        raise DashboardConnectivityError("Database endpoint is unreachable") from exc
     except SQLAlchemyError as exc:
         raise DashboardRepositoryError("Dashboard database operation failed") from exc

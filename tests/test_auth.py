@@ -101,6 +101,34 @@ class AuthenticationTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(raised.exception.status_code, 401)
 
+    async def test_development_mock_auth_disabled_requires_bearer_token(self):
+        with patch(
+            "src.auth.get_settings",
+            return_value=settings(
+                app_env="development",
+                mock_auth_enabled=False,
+                mock_user_id=MOCK_USER_ID,
+            ),
+        ):
+            with self.assertRaises(HTTPException) as raised:
+                await get_authenticated_user_id()
+
+        self.assertEqual(raised.exception.status_code, 401)
+
+    async def test_missing_mock_uuid_requires_bearer_token(self):
+        with patch(
+            "src.auth.get_settings",
+            return_value=settings(
+                app_env="development",
+                mock_auth_enabled=True,
+                mock_user_id=None,
+            ),
+        ):
+            with self.assertRaises(HTTPException) as raised:
+                await get_authenticated_user_id()
+
+        self.assertEqual(raised.exception.status_code, 401)
+
 
 if __name__ == "__main__":
     unittest.main()

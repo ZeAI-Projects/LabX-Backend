@@ -1,0 +1,63 @@
+
+import uuid
+from typing import Any
+
+from fastapi.encoders import jsonable_encoder
+from fastapi.responses import JSONResponse
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from src.models.schemas import (
+    DailyQuestCompletionRequest,
+    DailyQuestCompletionResponse,
+    DailyQuestListResponse,
+)
+from src.service import daily_quest_service
+from src.utils.helper_utils import utc_timestamp
+
+
+async def get_daily_quests(
+    database: AsyncSession,
+    user_id: uuid.UUID,
+) -> JSONResponse:
+    quests: list[dict[str, Any]] = (
+        await daily_quest_service.list_daily_quests(database)
+    )
+
+    response = DailyQuestListResponse(
+        status=200,
+        message="Daily quests retrieved",
+        data={"quests": quests},
+        request_id=uuid.uuid4(),
+        timestamp=utc_timestamp(),
+    )
+
+    return JSONResponse(
+        status_code=200,
+        content=jsonable_encoder(response),
+    )
+
+
+async def submit_daily_quest(
+    database: AsyncSession,
+    user_id: uuid.UUID,
+    request: DailyQuestCompletionRequest,
+) -> JSONResponse:
+    await daily_quest_service.submit_daily_quest(
+        database=database,
+        user_id=user_id,
+        quest_uuid=request.quest_uuid,
+        quest_description=request.quest_description,
+    )
+
+    response = DailyQuestCompletionResponse(
+        status=200,
+        message="Quest response accepted.",
+        data={},
+        request_id=uuid.uuid4(),
+        timestamp=utc_timestamp(),
+    )
+
+    return JSONResponse(
+        status_code=200,
+        content=jsonable_encoder(response),
+    )

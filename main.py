@@ -2,6 +2,7 @@
 import logging
 import traceback
 from http import HTTPStatus
+from contextlib import asynccontextmanager
 
 import uvicorn
 from fastapi import FastAPI, Request, status
@@ -11,17 +12,33 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.responses import Response
 
-from src.exceptions import DashboardRepositoryError
+from src.exceptions import (
+    DashboardConnectivityError,
+    DashboardForbiddenError,
+    DashboardRepositoryError,
+)
 from src.routes.routes import router
 from src.utils.helper_utils import send_dashboard_error_response
+from database import dispose_database_engine
+from config import get_settings
 
 
 logger = logging.getLogger(__name__)
 
-app = FastAPI()
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    yield
+    await dispose_database_engine()
+
+
+app = FastAPI(lifespan=lifespan)
 app.include_router(router)
 
-_DASHBOARD_PATH = "/api/v1/dashboard"
+_DASHBOARD_PATHS = {
+    "/dashboard",
+    "/api/v1/dashboard",
+    "/api/v1/daily-quest",
+}
 
 
 def _safe_traceback_locations(exc: BaseException) -> str:
@@ -53,23 +70,15 @@ def _log_dashboard_exception(
     request: Request,
     exc: BaseException,
 ) -> None:
-    """Print full exception details for local Dashboard debugging."""
-
-    print("\n========== DASHBOARD ERROR ==========", flush=True)
-    print(
-        f"Request: {request.method} {request.url.path}",
-        flush=True,
+    """Log a Dashboard exception without secrets or credential values."""
+    logger.error(
+        "Dashboard error for %s %s",
+        request.method,
+        request.url.path,
+        exc_info=(type(exc), exc, exc.__traceback__)
+        if get_settings().app_env.strip().lower() == "development"
+        else None,
     )
-    print(f"Exception Type: {type(exc).__name__}", flush=True)
-    print(f"Exception Details: {exc!r}", flush=True)
-
-    traceback.print_exception(
-        type(exc),
-        exc,
-        exc.__traceback__,
-    )
-
-    print("=====================================\n", flush=True)
 
 
 @app.exception_handler(StarletteHTTPException)
@@ -79,7 +88,7 @@ async def handle_http_exception(
 ) -> Response:
     """Standardize Dashboard HTTP errors and delegate other paths to FastAPI."""
 
-    if request.url.path != _DASHBOARD_PATH or exc.status_code < 400:
+    if request.url.path not in _DASHBOARD_PATHS or exc.status_code < 400:
         if exc.status_code in (
             status.HTTP_204_NO_CONTENT,
             status.HTTP_304_NOT_MODIFIED,
@@ -141,7 +150,7 @@ async def handle_request_validation_error(
 ) -> Response:
     """Return sanitized validation errors for Dashboard requests only."""
 
-    if request.url.path != _DASHBOARD_PATH:
+    if request.url.path not in _DASHBOARD_PATHS:
         return JSONResponse(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             content={"detail": jsonable_encoder(exc.errors())},
@@ -178,6 +187,31 @@ async def handle_dashboard_repository_error(
     )
 
 
+@app.exception_handler(DashboardForbiddenError)
+async def handle_dashboard_forbidden_error(
+    request: Request,
+    exc: DashboardForbiddenError,
+) -> JSONResponse:
+    return send_dashboard_error_response(
+        status.HTTP_403_FORBIDDEN,
+        "Forbidden",
+        "The authenticated user is not a Founder.",
+    )
+
+
+@app.exception_handler(DashboardConnectivityError)
+async def handle_dashboard_connectivity_error(
+    request: Request,
+    exc: DashboardConnectivityError,
+) -> JSONResponse:
+    _log_dashboard_exception(request, exc)
+    return send_dashboard_error_response(
+        status.HTTP_500_INTERNAL_SERVER_ERROR,
+        "Internal server error",
+        "An unexpected server error occurred while retrieving dashboard details",
+    )
+
+
 @app.exception_handler(Exception)
 async def handle_unexpected_exception(
     request: Request,
@@ -185,7 +219,7 @@ async def handle_unexpected_exception(
 ) -> JSONResponse:
     """Handle unexpected Dashboard errors without changing unrelated API behavior."""
 
-    if request.url.path != _DASHBOARD_PATH:
+    if request.url.path not in _DASHBOARD_PATHS:
         raise exc
 
     _log_dashboard_exception(request, exc)
