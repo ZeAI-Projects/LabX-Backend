@@ -1,0 +1,252 @@
+{
+  "info": {
+    "name": "LabX Filter Options - Local No Auth",
+    "description": "Local-only Filter API tests. Use the backend configured with APP_ENV=development, AUTH_ENABLED=false and the existing local test founder identity. No access token is required. Requests inherit collection No Auth. The server must be restarted after changing its environment. The last three requests intentionally expect 400. A 500 indicates a separate database/schema problem; it is not an authentication failure.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "noauth"
+  },
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://localhost:8080",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "1 - All filter options",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{base_url}}/api/v1/filter"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const body = pm.response.json();",
+              "const statusHint = pm.response.code === 401 ? 'Local authentication setup is not active: restart the local backend after configuring the development founder identity.' : body.message;",
+              "pm.test('Expected HTTP status', function () { pm.expect(pm.response.code, statusHint).to.eql(200); });",
+              "pm.test('Shared request ID', function () { pm.expect(body.request_id).to.eql(pm.response.headers.get('X-Request-ID')); });",
+              "pm.test('No-store response', function () { pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store'); });",
+              "if (pm.response.code === 200) {",
+              "  pm.test('Success envelope', function () { pm.expect(body.status).to.eql('success'); });",
+              "  pm.test('All four modules', function () { ['my_roadmap_status', 'domains', 'leaderboard', 'events', 'achievements'].forEach(key => pm.expect(body.data).to.have.property(key)); });",
+              "  pm.test('Five roadmap statuses', function () { pm.expect(body.data.my_roadmap_status).to.have.lengthOf(5); });",
+              "  pm.test('Six achievement categories', function () { pm.expect(body.data.achievements.categories).to.have.lengthOf(6); });",
+              "  pm.test('Ascending distinct leaderboard levels', function () { const levels = body.data.leaderboard.levels.map(x => x.value); pm.expect(levels).to.eql([...new Set(levels)].sort((a, b) => a - b)); });",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "2 - Domain scope levels",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{base_url}}/api/v1/filter?leaderboard_scope=domain"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const body = pm.response.json();",
+              "const statusHint = pm.response.code === 401 ? 'Local authentication setup is not active: restart the local backend after configuring the development founder identity.' : body.message;",
+              "pm.test('Expected HTTP status', function () { pm.expect(pm.response.code, statusHint).to.eql(200); });",
+              "pm.test('Shared request ID', function () { pm.expect(body.request_id).to.eql(pm.response.headers.get('X-Request-ID')); });",
+              "pm.test('No-store response', function () { pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store'); });",
+              "if (pm.response.code === 200) {",
+              "  pm.test('Success envelope', function () { pm.expect(body.status).to.eql('success'); });",
+              "  pm.test('All four modules', function () { ['my_roadmap_status', 'domains', 'leaderboard', 'events', 'achievements'].forEach(key => pm.expect(body.data).to.have.property(key)); });",
+              "  pm.test('Five roadmap statuses', function () { pm.expect(body.data.my_roadmap_status).to.have.lengthOf(5); });",
+              "  pm.test('Six achievement categories', function () { pm.expect(body.data.achievements.categories).to.have.lengthOf(6); });",
+              "  pm.test('Ascending distinct leaderboard levels', function () { const levels = body.data.leaderboard.levels.map(x => x.value); pm.expect(levels).to.eql([...new Set(levels)].sort((a, b) => a - b)); });",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "3 - Build stage levels",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{base_url}}/api/v1/filter?stage=Build"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const body = pm.response.json();",
+              "const statusHint = pm.response.code === 401 ? 'Local authentication setup is not active: restart the local backend after configuring the development founder identity.' : body.message;",
+              "pm.test('Expected HTTP status', function () { pm.expect(pm.response.code, statusHint).to.eql(200); });",
+              "pm.test('Shared request ID', function () { pm.expect(body.request_id).to.eql(pm.response.headers.get('X-Request-ID')); });",
+              "pm.test('No-store response', function () { pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store'); });",
+              "if (pm.response.code === 200) {",
+              "  pm.test('Success envelope', function () { pm.expect(body.status).to.eql('success'); });",
+              "  pm.test('All four modules', function () { ['my_roadmap_status', 'domains', 'leaderboard', 'events', 'achievements'].forEach(key => pm.expect(body.data).to.have.property(key)); });",
+              "  pm.test('Five roadmap statuses', function () { pm.expect(body.data.my_roadmap_status).to.have.lengthOf(5); });",
+              "  pm.test('Six achievement categories', function () { pm.expect(body.data.achievements.categories).to.have.lengthOf(6); });",
+              "  pm.test('Ascending distinct leaderboard levels', function () { const levels = body.data.leaderboard.levels.map(x => x.value); pm.expect(levels).to.eql([...new Set(levels)].sort((a, b) => a - b)); });",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "4 - Domain scope and Build stage",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{base_url}}/api/v1/filter?leaderboard_scope=domain&stage=Build"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const body = pm.response.json();",
+              "const statusHint = pm.response.code === 401 ? 'Local authentication setup is not active: restart the local backend after configuring the development founder identity.' : body.message;",
+              "pm.test('Expected HTTP status', function () { pm.expect(pm.response.code, statusHint).to.eql(200); });",
+              "pm.test('Shared request ID', function () { pm.expect(body.request_id).to.eql(pm.response.headers.get('X-Request-ID')); });",
+              "pm.test('No-store response', function () { pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store'); });",
+              "if (pm.response.code === 200) {",
+              "  pm.test('Success envelope', function () { pm.expect(body.status).to.eql('success'); });",
+              "  pm.test('All four modules', function () { ['my_roadmap_status', 'domains', 'leaderboard', 'events', 'achievements'].forEach(key => pm.expect(body.data).to.have.property(key)); });",
+              "  pm.test('Five roadmap statuses', function () { pm.expect(body.data.my_roadmap_status).to.have.lengthOf(5); });",
+              "  pm.test('Six achievement categories', function () { pm.expect(body.data.achievements.categories).to.have.lengthOf(6); });",
+              "  pm.test('Ascending distinct leaderboard levels', function () { const levels = body.data.leaderboard.levels.map(x => x.value); pm.expect(levels).to.eql([...new Set(levels)].sort((a, b) => a - b)); });",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "5 - Invalid stage (expected 400)",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{base_url}}/api/v1/filter?stage=Unknown"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const body = pm.response.json();",
+              "const statusHint = pm.response.code === 401 ? 'Local authentication setup is not active: restart the local backend after configuring the development founder identity.' : body.message;",
+              "pm.test('Expected HTTP status', function () { pm.expect(pm.response.code, statusHint).to.eql(400); });",
+              "pm.test('Shared request ID', function () { pm.expect(body.request_id).to.eql(pm.response.headers.get('X-Request-ID')); });",
+              "pm.test('No-store response', function () { pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store'); });",
+              "if (pm.response.code === 400) {",
+              "  pm.test('Structured query error', function () { pm.expect(body.error.code).to.eql('INVALID_QUERY_PARAMETER'); pm.expect(body.status).to.eql('error'); });",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "6 - Malformed domain (expected 400)",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{base_url}}/api/v1/filter?domain=not-a-uuid"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const body = pm.response.json();",
+              "const statusHint = pm.response.code === 401 ? 'Local authentication setup is not active: restart the local backend after configuring the development founder identity.' : body.message;",
+              "pm.test('Expected HTTP status', function () { pm.expect(pm.response.code, statusHint).to.eql(400); });",
+              "pm.test('Shared request ID', function () { pm.expect(body.request_id).to.eql(pm.response.headers.get('X-Request-ID')); });",
+              "pm.test('No-store response', function () { pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store'); });",
+              "if (pm.response.code === 400) {",
+              "  pm.test('Structured query error', function () { pm.expect(body.error.code).to.eql('INVALID_QUERY_PARAMETER'); pm.expect(body.status).to.eql('error'); });",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "7 - Repeated stage (expected 400)",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{base_url}}/api/v1/filter?stage=Build&stage=Discover"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const body = pm.response.json();",
+              "const statusHint = pm.response.code === 401 ? 'Local authentication setup is not active: restart the local backend after configuring the development founder identity.' : body.message;",
+              "pm.test('Expected HTTP status', function () { pm.expect(pm.response.code, statusHint).to.eql(400); });",
+              "pm.test('Shared request ID', function () { pm.expect(body.request_id).to.eql(pm.response.headers.get('X-Request-ID')); });",
+              "pm.test('No-store response', function () { pm.expect(pm.response.headers.get('Cache-Control')).to.eql('no-store'); });",
+              "if (pm.response.code === 400) {",
+              "  pm.test('Structured query error', function () { pm.expect(body.error.code).to.eql('INVALID_QUERY_PARAMETER'); pm.expect(body.status).to.eql('error'); });",
+              "}"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

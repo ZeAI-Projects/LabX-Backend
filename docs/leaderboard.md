@@ -2,7 +2,8 @@
 
 The implementation was brought from `LabX_leaderboard_backend` and integrated into the existing application.
 It follows [ER 1.13](<../Labx ER 1.13.puml>) and the `/leaderboard` operation in the
-[unified OpenAPI](<../openapi (3).yaml>). Both reference files remain unchanged.
+[unified OpenAPI](<../openapi (3).yaml>). The ER remains unchanged; filter-option
+additions to the unified contract are documented in [Filter integration](filters.md).
 
 ## Endpoint and testing
 
@@ -34,7 +35,8 @@ Optional filters:
 Stage, level and domain must match the same roadmap. With no additional filter, `data` contains `kpi` and
 `rankings`. With any nonempty filter, `data` contains only `rankings`; `kpi` is omitted. Search misses return
 200 with `items: []` and `total_items: 0`. All matches are returned without pagination. The first three items
-provide the leaders. The separate `/filter` and Dashboard endpoints are outside this integration.
+provide the leaders. Dropdown choices are now available from [the Filter API](filters.md).
+The Dashboard endpoint remains outside this integration.
 
 ## Architecture and shared behavior
 

@@ -26,6 +26,7 @@ class Settings(BaseSettings):
     profile_media_bucket: str = "profile-media"
     passport_evidence_bucket: str = "passport-evidence"
     http_timeout_seconds: float = Field(default=15, gt=0)
+    filter_event_schema: Literal["er113", "legacy"] = "er113"
 
     @model_validator(mode="after")
     def validate_development_identity(self) -> "Settings":

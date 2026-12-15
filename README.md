@@ -1,9 +1,11 @@
-# LabX Profile, Passport and Leaderboard backend
+# LabX Profile, Passport, Leaderboard and Filter backend
 
-FastAPI + async SQLAlchemy implementation of the **Profile, Founder Passport and Leaderboard** operations in
+FastAPI + async SQLAlchemy implementation of the **Profile, Founder Passport, Leaderboard and Filter** operations in
 [openapi (3).yaml](<openapi (3).yaml>), using the existing tables in
 [Labx ER 1.13.puml](<Labx ER 1.13.puml>). The five routes from `LabX-Backend-main.zip` are retained.
-The supplied ER and OpenAPI files are unchanged. Other modules in the unified spec are outside this backend's scope.
+The supplied ER remains unchanged. The OpenAPI filter options are aligned with the confirmed UI screenshots.
+Roadmap, Events, and Achievements listing operations in the unified spec remain outside this backend's scope;
+their dropdown choices are provided by the Filter API.
 
 ## Run on Windows
 
@@ -43,6 +45,7 @@ src/routes/legacy.py             Five original ZIP routes
 src/routes/profiles.py           Profile route declarations
 src/routes/passports.py          Passport route declarations
 src/routes/leaderboard.py        Single leaderboard route for all four modes
+src/routes/filters.py            Shared filter options for all four screens
 src/controllers/                HTTP parsing, authentication dependencies, response envelopes
 src/service/                    Business rules and transactions; pure response views
 src/repository/                 SQL queries and owner locking
@@ -68,6 +71,7 @@ installer. Public response schemas are separate from database models.
 | GET | `/api/v1/founder-passport` | Own Passport card, saved application, evidence download links and timeline |
 | POST | `/api/v1/founder-passport` | Multipart `type=draft` returns 200; `type=submit` returns 202 |
 | GET | `/api/v1/leaderboard` | Global/Domain LabX and LabX Pulse, search, filters and overview KPIs |
+| GET | `/api/v1/filter` | Roadmap, Leaderboard, Events and Achievements dropdown choices and shared selectors |
 | GET | `/` | Original welcome message |
 | GET | `/health` | Original health response; does not check the database |
 | GET | `/achievements` | Original achievement listing |
@@ -148,6 +152,17 @@ It includes all four modes, search, combined stage/level filters, and two expect
 local no-auth mode; for authenticated testing set the collection Authorization to Bearer Token with a valid
 founder access token. See [leaderboard behavior and ER mappings](docs/leaderboard.md).
 
+For Filter, import [the read-only Postman collection](examples/LabX-Filters.postman_collection.json).
+It uses Bearer `{{access_token}}`: set `access_token` locally in Postman to a signed-in founder's access
+token and keep requests on **Inherit auth from parent**. Use collection **No Auth** only with an already
+configured local no-auth server. A 401 means authentication must be resolved before checking filter data.
+Start with `GET /api/v1/filter`; optionally send `leaderboard_scope`, repeated `domain` UUIDs, and `stage`
+to narrow only the leaderboard level choices. See [filter integration and data sources](docs/filters.md).
+For the older event schema, set `FILTER_EVENT_SCHEMA=legacy` and restart. This reads existing event
+categories/venues and uses configured format choices, without installing the normalized event catalogs.
+The default `er113` mode continues to use the ER 1.13 tables. For local no-token testing, use the separate
+[Local No Auth collection](examples/LabX-Filters-Local.postman_collection.json).
+
 ## Storage
 
 | Setting | Default bucket | Access | Limit |
@@ -171,7 +186,11 @@ Install the existing ER 1.13 schema separately. This backend needs `users`, `dom
 `levels`, `level_progress`, `roadmap_details`, `mission_submissions`, `user_quests`, `achievements`,
 `user_achievements`, and `founder_passports`. `python -m alembic upgrade head` checks the required columns
 and records revisions; it does not create or alter application tables. No revision drops older `user_profiles`
-data. Revision 0003 checks the additional existing activity columns required by Pulse.
+data. Revision 0003 checks the additional existing activity columns required by Pulse. Revision 0004 checks
+Filter's existing `member_types`, `roadmap_members`, `event_categories`, `event_formats`, `events`, `guilds`,
+and `guild_users` tables. It reports missing dependencies without creating or seeding them.
+With `FILTER_EVENT_SCHEMA=legacy`, revision 0004 checks `events.event_category` instead of the two
+event catalogs and their event reference columns. No schema patch is necessary for that mode.
 
 ```powershell
 .\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt

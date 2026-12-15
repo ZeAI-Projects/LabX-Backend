@@ -3388,9 +3388,10 @@ paths:
       - Filters
       summary: Get selectable filter and project options
       description: |-
-        Return the signed-in founder's available choices for the dashboard roadmap, project selectors, Roadmap collection filters, and Leaderboard selectors. The dashboard labels its project picker 'Select roadmap' and uses project IDs. An empty option list is returned when the founder has no eligible records. The interface supplies its own clear or all selection. Calendar dates and search text are entered by the user.
+        Return the signed-in founder's available choices for the dashboard roadmap, project selectors, Roadmap collection filters, Leaderboard, Events, and Achievements. The dashboard labels its project picker 'Select roadmap' and uses project IDs. Data-backed lists are empty when no eligible records exist; fixed status, sort, and mode choices remain available. The interface supplies its own clear or all selection. Calendar dates and search text are entered by the user and sent to the corresponding listing operation.
 
-        Optional query parameters limit the available leaderboard levels. The other option lists always describe their full permitted choices. Project collection domains use domain names. Leaderboard domains use the IDs in data.leaderboard.domains. Each list contains the current options. The example shows one founder's choices.
+        Optional scope, domain, and stage query parameters limit only the available leaderboard levels. The other option lists always describe their full permitted choices. Project collection domains use domain names. Leaderboard domains use the IDs in data.leaderboard.domains. Roadmap/project/founder options are restricted to active owned or joined roadmaps in active domains. Sent-request options are empty because ER 1.13 has no sent join-request relation. Event locations use exact venue values from visible published events; ER 1.13 has no separate city field.
+        Deployments explicitly configured for the legacy event schema derive category choices from visible published events.event_category values and return configured Online, In person, and Hybrid format choices. The response shape is identical. With no visible events, legacy categories and locations are empty. The default ER 1.13 mode reads the normalized catalogs.
         Example URL: {base_url}/api/v1/filter
       operationId: getFilterOptions
       parameters:
@@ -3415,17 +3416,31 @@ paths:
       - name: domain
         in: query
         required: false
-        description: With domain scope, repeat this parameter to select eligible leaderboard domain UUIDs.
-          Omitting it uses all of the founder's eligible domains.
+        description: In either scope, repeat this parameter to select eligible leaderboard domain UUIDs.
+          Omitting it uses every domain in global scope and the founder's eligible domains in domain scope.
         style: form
         explode: true
         schema:
           type: array
+          uniqueItems: true
+          minItems: 1
           items:
             type: string
             format: uuid
         example:
         - eef938f6-e7e9-4c13-a625-4828cee7ea1f
+      - name: stage
+        in: query
+        required: false
+        description: Limit leaderboard level options to this stage. Other option lists remain unchanged.
+        schema:
+          type: string
+          enum:
+          - Discover
+          - Validate
+          - Build
+          - Launch
+          - Grow
       security:
       - bearerAuth: []
       responses:
@@ -3455,6 +3470,14 @@ paths:
                       my_roadmap_status:
                       - id: roadmap-status-pending
                         status: Assessment Pending
+                      - id: roadmap-status-ready
+                        status: Roadmap Ready
+                      - id: roadmap-status-in-progress
+                        status: Roadmap Inprogress
+                      - id: roadmap-status-completed
+                        status: Roadmap Completed
+                      - id: roadmap-status-abandoned
+                        status: Abandoned
                       domains:
                       - id: eef938f6-e7e9-4c13-a625-4828cee7ea1f
                         domain_name: Healthcare & MedTech
@@ -3470,9 +3493,7 @@ paths:
                       founders:
                       - uuid: 550e8400-e29b-41d4-a716-446655440001
                         full_name: Maya Dev
-                      sent_request_status:
-                      - id: request-status-pending
-                        status: Pending
+                      sent_request_status: []
                       stages:
                       - stage_uuid: 550e8400-e29b-41d4-a716-446655440010
                         stage: Discover
@@ -3486,21 +3507,30 @@ paths:
                         formats:
                         - value: Online
                           label: Online
+                        sort_options:
+                        - value: soonest_first
+                          label: Soonest first
+                        - value: latest_first
+                          label: Latest first
                         locations:
                         - value: Chennai
                           label: Chennai
                         eligibility:
-                        - value: Founders
-                          label: Founders
+                        - value: eligible_for_my_role
+                          label: Eligible for my role
                         fee:
                         - value: Free
                           label: Free
+                        - value: Paid
+                          label: Paid
                         prizes_and_benefits:
-                        - value: Prizes
-                          label: Prizes
+                        - value: with_prizes_or_benefits
+                          label: With prizes or benefits
                         sponsorship:
-                        - value: Sponsored
-                          label: Sponsored
+                        - value: sponsored
+                          label: Sponsored only
+                        - value: not_sponsored
+                          label: Not sponsored
                       achievements:
                         statuses:
                         - value: Unearned
@@ -4306,12 +4336,13 @@ components:
           type: string
           enum:
           - soonest_first
+          - latest_first
           default: soonest_first
-          description: Sort events by soonest start date first.
+          description: Sort by event start time ascending or descending, using the choices from GET /filter.
         location:
           type: string
           nullable: true
-          description: Filter by city or location.
+          description: Match an exact value from GET /filter data.events.locations. ER 1.13 uses venue values.
         start_date:
           type: string
           format: date
@@ -4325,19 +4356,33 @@ components:
         eligibility:
           type: string
           nullable: true
-          description: Filter by event eligibility.
+          enum:
+          - eligible_for_my_role
+          - null
+          description: Match events eligible for ALL or the authenticated account's server-resolved role.
         fee:
           type: string
           nullable: true
-          description: Filter by fee option.
+          enum:
+          - Free
+          - Paid
+          - null
+          description: Match FREE or PAID event fee_type; omit or use null for any fee.
         prizes_and_benefits:
           type: string
           nullable: true
-          description: Filter by available prizes or benefits.
+          enum:
+          - with_prizes_or_benefits
+          - null
+          description: Match events with has_prizes OR has_benefits; omit or use null for any benefits.
         sponsorship:
           type: string
           nullable: true
-          description: Filter by sponsorship option.
+          enum:
+          - sponsored
+          - not_sponsored
+          - null
+          description: Match is_sponsored true or false; omit or use null for all listings.
     EventsEventListRequest:
       type: object
       required:
@@ -8021,12 +8066,12 @@ components:
                 type: string
         my_roadmap_status:
           type: array
-          description: Status choices for the signed-in user's roadmaps.
+          description: Fixed lifecycle choices from the Roadmap screen. These choices do not assign or infer a roadmap's state.
           items:
             $ref: '#/components/schemas/FilterStatusOption'
         domains:
           type: array
-          description: Active domains available to the signed-in user.
+          description: Distinct active domains from the signed-in user's active owned or joined roadmaps.
           items:
             type: object
             required: [id, domain_name]
@@ -8038,7 +8083,7 @@ components:
                 type: string
         joined_member_status:
           type: array
-          description: Joined-member status choices.
+          description: Approved when the caller has active roadmap membership; otherwise empty. ER 1.13 has no pending membership state.
           items:
             $ref: '#/components/schemas/FilterStatusOption'
         projects:
@@ -8079,7 +8124,7 @@ components:
                 type: string
         sent_request_status:
           type: array
-          description: Sent roadmap or collaboration request status choices.
+          description: Reserved sent-request options. Empty with ER 1.13, which has no sent join-request relation.
           items:
             $ref: '#/components/schemas/FilterStatusOption'
         stages:
@@ -8118,8 +8163,14 @@ components:
               type: array
               items:
                 $ref: '#/components/schemas/GeneralFilterOption'
+            sort_options:
+              type: array
+              description: Soonest first (soonest_first) and Latest first (latest_first).
+              items:
+                $ref: '#/components/schemas/GeneralFilterOption'
             locations:
               type: array
+              description: Exact nonblank venue values from active published events visible to the caller. No city parsing.
               items:
                 $ref: '#/components/schemas/GeneralFilterOption'
             eligibility:
@@ -8741,10 +8792,9 @@ x-module-metadata:
       Only the participation listing endpoint is defined.
     - The screenshots do not show an unregister or cancellation action. No cancellation
       endpoint is defined.
-    - Only the Soonest first sort option is visible. Additional sort options require
-      confirmation.
-    - The complete allowed values for categories, formats, locations, eligibility,
-      benefits, and sponsorship are not visible. They must come from backend data/configuration.
+    - The December 15 filter screenshots confirm Soonest first and Latest first sorting.
+    - Event categories, formats, and locations come from backend data. Eligibility,
+      fee, benefits, and sponsorship choices follow the confirmed filter screenshots.
     - The exact searchable fields are not specified in the screenshots.
     - The exact registration eligibility rules are not shown. Store and enforce them
       using backend event configuration.

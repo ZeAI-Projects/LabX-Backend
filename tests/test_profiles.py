@@ -555,6 +555,7 @@ async def test_generated_openapi_resolves_references_and_exposes_only_scoped_rou
         "/api/v1/profiles",
         "/api/v1/founder-passport",
         "/api/v1/leaderboard",
+        "/api/v1/filter",
     }
     assert set(schema["paths"]["/api/v1/founder-passport"]) == {"get", "post"}
     assert set(schema["paths"]["/api/v1/profiles"]["put"]["requestBody"]["content"]) == {

@@ -1,12 +1,13 @@
 """Input and output models for GET /api/v1/leaderboard."""
 
-from datetime import datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
 from pydantic import AfterValidator, BaseModel, BeforeValidator, ConfigDict, Field
 
-from src.utils.api_errors import utc_now
+from src.models.common_schemas import ErrorDetail as ErrorDetail
+from src.models.common_schemas import ErrorInfo as ErrorInfo
+from src.models.common_schemas import GeneralErrorResponse, ResponseMetadata
 from src.validators.leaderboard_validations import (
     clean_search,
     unique_domains,
@@ -82,28 +83,11 @@ class LeaderboardOverview(FilteredLeaderboard):
     kpi: LeaderboardKpi
 
 
-class ResponseMetadata(BaseModel):
-    request_id: UUID
-    timestamp: datetime = Field(default_factory=utc_now)
-
-
 class LeaderboardResponse(ResponseMetadata):
     status: Literal["success"] = "success"
     message: str = "Leaderboard retrieved successfully."
     data: LeaderboardOverview | FilteredLeaderboard
 
 
-class ErrorDetail(BaseModel):
-    field: str
-    reason: str
-
-
-class ErrorInfo(BaseModel):
-    code: str
-    details: list[ErrorDetail] = Field(default_factory=list)
-
-
-class LeaderboardError(ResponseMetadata):
-    status: Literal["error"] = "error"
-    message: str
-    error: ErrorInfo
+class LeaderboardError(GeneralErrorResponse):
+    """Preserve the existing leaderboard OpenAPI schema name."""

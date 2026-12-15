@@ -25,8 +25,9 @@ from src.service.storage_service import StorageService
 
 @pytest.fixture(autouse=True)
 def isolate_auth_settings(monkeypatch):
-    """Keep the user's local no-auth configuration out of the default auth tests."""
+    """Keep local auth/schema choices out of the default ER-backed tests."""
     monkeypatch.setenv("AUTH_ENABLED", "true")
+    monkeypatch.setenv("FILTER_EVENT_SCHEMA", "er113")
     get_settings.cache_clear()
     app.openapi_schema = None
     yield
