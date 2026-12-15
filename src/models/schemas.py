@@ -34,6 +34,12 @@ class SendOtpRequest(BaseModel):
     email: EmailStr
 
 
+class ForgetPasswordRequest(BaseModel):
+    email: EmailStr
+
+    model_config = ConfigDict(extra="forbid")
+
+
 class AuthUserProfile(BaseModel):
     email: str
     user_name: str

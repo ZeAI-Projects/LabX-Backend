@@ -7,7 +7,12 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.models.schemas import LoginRequest, SendOtpRequest, VerifyOtpRequest
+from src.models.schemas import (
+    ForgetPasswordRequest,
+    LoginRequest,
+    SendOtpRequest,
+    VerifyOtpRequest,
+)
 from src.service import auth_service
 from src.utils.helper_utils import send_auth_response
 from src.validators.auth_validations import validate_registration
@@ -243,6 +248,58 @@ async def send_otp(
             "Internal server error",
             data=None,
             error="OTP sending failed",
+        )
+
+
+async def forget_password(request: Request) -> JSONResponse:
+    """Request a password recovery email and return a consistent response."""
+    try:
+        request_payload, parse_error = await read_json_body(request)
+        if parse_error is not None:
+            return send_auth_response(
+                status.HTTP_400_BAD_REQUEST,
+                "Bad request",
+                data=None,
+                error=parse_error,
+            )
+        payload, validation_error = validate_request_model(
+            request_payload,
+            ForgetPasswordRequest,
+        )
+        if payload is None:
+            return send_auth_response(
+                status.HTTP_400_BAD_REQUEST,
+                "Bad request",
+                data=None,
+                error=validation_error,
+            )
+        await auth_service.forget_password(email=str(payload.email))
+        return send_auth_response(
+            status.HTTP_200_OK,
+            "Password recovery request accepted",
+            data={},
+        )
+    except auth_service.SupabaseAuthError as exc:
+        logger.warning("Supabase password recovery request failed: %s", exc.message)
+        if exc.status_code == status.HTTP_429_TOO_MANY_REQUESTS:
+            status_code = status.HTTP_429_TOO_MANY_REQUESTS
+        elif exc.status_code < status.HTTP_500_INTERNAL_SERVER_ERROR:
+            status_code = status.HTTP_400_BAD_REQUEST
+        else:
+            status_code = status.HTTP_500_INTERNAL_SERVER_ERROR
+        return send_auth_response(
+            status_code,
+            "Password recovery request failed",
+            data=None,
+            error=exc.message,
+        )
+    except Exception:
+        logger.exception("Unexpected error during password recovery request")
+        return send_auth_response(
+            status.HTTP_500_INTERNAL_SERVER_ERROR,
+            "Internal server error",
+            data=None,
+            error="Password recovery request failed",
         )
 
 

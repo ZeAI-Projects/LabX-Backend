@@ -2081,12 +2081,11 @@ paths:
     post:
       tags:
       - Authentication
-      summary: Submit password recovery details
+      summary: Request a password recovery email
       operationId: forgetPassword
       description: |-
-        Submit the account email and hashed `password` to request password recovery. The current
-        draft returns an acceptance message. The backend team still needs to confirm the recovery
-        payload.
+        Request a password recovery email for the account. Supabase Authentication sends the
+        recovery instructions to the supplied email address.
 
         Example URL: http://localhost:8000/forget-password
       requestBody:
@@ -2097,7 +2096,6 @@ paths:
               $ref: '#/components/schemas/ForgetPasswordRequest'
             example:
               email: user@example.com
-              password: <hashed-password>
       responses:
         '200':
           description: Password recovery request accepted
@@ -3804,15 +3802,12 @@ components:
       type: object
       required:
       - email
-      - password
       properties:
         email:
           type: string
           format: email
           example: user@example.com
-        password:
-          type: string
-          description: Hashed password
+      additionalProperties: false
     SendOtpRequest:
       type: object
       required:

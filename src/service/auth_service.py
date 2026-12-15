@@ -92,6 +92,21 @@ async def send_otp(
         raise
 
 
+async def forget_password(*, email: str) -> None:
+    """Request a password recovery email from Supabase Auth."""
+    try:
+        await supabase_request(
+            "POST",
+            "/auth/v1/recover",
+            json={"email": email},
+        )
+    except SupabaseAuthError:
+        raise
+    except Exception:
+        logger.exception("Password recovery request failed")
+        raise
+
+
 async def verify_otp(
     database: AsyncSession,
     *,

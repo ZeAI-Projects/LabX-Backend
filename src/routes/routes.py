@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from database import get_db_session
 from src.controllers.achievements_controller import get_achievements
 from src.controllers.auth_controller import (
+    forget_password,
     login,
     refresh_token,
     register,
@@ -19,6 +20,7 @@ from src.controllers.employees_controller import (
 )
 from src.models.schemas import (
     AuthEnvelope,
+    ForgetPasswordRequest,
     LoginRequest,
     LoginResponse,
     RefreshTokenResponse,
@@ -116,6 +118,30 @@ async def send_account_otp(
 ) -> JSONResponse:
     """Send a signup verification OTP through the auth controller."""
     return await send_otp(request=request, database=database)
+
+
+@router.post(
+    "/forget-password",
+    response_model=AuthEnvelope,
+    openapi_extra={
+        "requestBody": {
+            "required": True,
+            "content": {
+                "application/json": {
+                    "schema": ForgetPasswordRequest.model_json_schema(),
+                },
+            },
+        },
+    },
+    responses={
+        400: {"model": AuthEnvelope},
+        429: {"model": AuthEnvelope},
+        500: {"model": AuthEnvelope},
+    },
+)
+async def forget_account_password(request: Request) -> JSONResponse:
+    """Request a password recovery email through the auth controller."""
+    return await forget_password(request=request)
 
 
 @router.post(
