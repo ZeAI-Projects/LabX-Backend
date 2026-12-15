@@ -54,6 +54,8 @@ def validate_registration(
         return "Email must be a valid email address"
 
     password = payload.get("password")
+    if password is None:
+        password = payload.get("hashed_password")
     if not isinstance(password, str) or not password:
         return "Password is required and must be a non-empty string"
 
