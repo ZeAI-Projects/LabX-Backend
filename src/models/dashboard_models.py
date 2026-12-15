@@ -12,6 +12,8 @@ from sqlalchemy import (
     String,
     Text,
     Time,
+    Numeric,
+    SmallInteger,
     text,
 )
 from sqlalchemy.dialects.postgresql import ENUM, JSONB, UUID
@@ -43,6 +45,11 @@ class ProgressStatus(str, Enum):
     COMPLETED = "COMPLETED"
 
 
+class QuestStatus(str, Enum):
+    PENDING = "PENDING"
+    COMPLETED = "COMPLETED"
+
+
 USER_ROLE_ENUM = ENUM(
     UserRole,
     name="user_role_enum",
@@ -64,6 +71,12 @@ REGISTRATION_STATUS_ENUM = ENUM(
 PROGRESS_STATUS_ENUM = ENUM(
     ProgressStatus,
     name="progress_status_enum",
+    create_type=False,
+    values_callable=lambda enum_type: [member.value for member in enum_type],
+)
+QUEST_STATUS_ENUM = ENUM(
+    QuestStatus,
+    name="quest_status_enum",
     create_type=False,
     values_callable=lambda enum_type: [member.value for member in enum_type],
 )
@@ -105,6 +118,11 @@ class User(base):
         nullable=False,
         server_default=text("0"),
     )
+    labx_coins: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        server_default=text("0"),
+    )
     assessment_completed: Mapped[bool] = mapped_column(
         Boolean,
         nullable=False,
@@ -124,6 +142,50 @@ class User(base):
         DateTime(timezone=False),
         nullable=True,
     )
+    modified_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+
+
+class Domain(base):
+    __tablename__ = "domains"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    domain_name: Mapped[str] = mapped_column(String(120), nullable=False)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    icon_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    display_order: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("TRUE"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=False), nullable=False)
+    created_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    modified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=False), nullable=True)
+    modified_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+
+
+class Stage(base):
+    __tablename__ = "stages"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    stage_name: Mapped[str] = mapped_column(String(100), nullable=False)
+    stage_description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    stage_order: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("TRUE"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=False), nullable=False)
+    created_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    modified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=False), nullable=True)
+    modified_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+
+
+class Level(base):
+    __tablename__ = "levels"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    stage_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("stages.id"), nullable=False)
+    level_name: Mapped[str] = mapped_column(String(120), nullable=False)
+    level_description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    level_order: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("TRUE"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=False), nullable=False)
+    created_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    modified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=False), nullable=True)
     modified_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
 
 
@@ -162,6 +224,41 @@ class Roadmap(base):
         DateTime(timezone=False),
         nullable=True,
     )
+    modified_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+
+
+class Mission(base):
+    __tablename__ = "missions"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    level_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("levels.id"), nullable=False)
+    domain_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("domains.id"), nullable=False)
+    mission_title: Mapped[str] = mapped_column(String(255), nullable=False)
+    mission_description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    instructions: Mapped[str | None] = mapped_column(Text, nullable=True)
+    expected_deliverable: Mapped[str | None] = mapped_column(Text, nullable=True)
+    difficulty: Mapped[str] = mapped_column(String(50), nullable=False)
+    mission_order: Mapped[int] = mapped_column(Integer, nullable=False)
+    mission_type: Mapped[str] = mapped_column(String(20), nullable=False, server_default=text("'CORE'"))
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("TRUE"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=False), nullable=False)
+    created_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    modified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=False), nullable=True)
+    modified_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+
+
+class RoadmapDetail(base):
+    __tablename__ = "roadmap_details"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
+    roadmap_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("roadmaps.id"), nullable=False)
+    mission_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("missions.id"), nullable=False)
+    attempt_count: Mapped[int] = mapped_column(SmallInteger, nullable=False, server_default=text("0"))
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("TRUE"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=False), nullable=False)
+    created_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    modified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=False), nullable=True)
     modified_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
 
 
@@ -207,6 +304,36 @@ class LevelProgress(base):
         nullable=True,
     )
     modified_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+
+
+class MissionSubmission(base):
+    __tablename__ = "mission_submissions"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    roadmap_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("roadmaps.id"), nullable=False)
+    mission_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("missions.id"), nullable=False)
+    user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
+    submission_text: Mapped[str | None] = mapped_column(Text, nullable=True)
+    submission_link_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    document_urls: Mapped[list[str] | None] = mapped_column(JSONB, nullable=True)
+    ai_confidence_score: Mapped[float | None] = mapped_column(Numeric(5, 2), nullable=True)
+    ai_assessment_status: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    ai_assessed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=False), nullable=True)
+    ai_feedback: Mapped[str | None] = mapped_column(Text, nullable=True)
+    submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=False), nullable=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("TRUE"))
+
+
+class FounderAssessment(base):
+    __tablename__ = "founder_assessments"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    assessment_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    assessment_option_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
+    ai_result: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
+    assessment_status: Mapped[str] = mapped_column(String(20), nullable=False, server_default=text("'DRAFT'"))
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("TRUE"))
 
 
 class Achievement(base):
@@ -278,6 +405,68 @@ class UserAchievement(base):
     modified_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
 
 
+class Quest(base):
+    __tablename__ = "quests"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    name: Mapped[str] = mapped_column(String(150), nullable=False)
+    reward: Mapped[int] = mapped_column(Integer, nullable=False)
+    duration: Mapped[str] = mapped_column(String(100), nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("TRUE"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=False), nullable=False)
+    created_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    modified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=False), nullable=True)
+    modified_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+
+
+class UserQuest(base):
+    __tablename__ = "user_quests"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    quest_uuid: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("quests.id"), nullable=False)
+    user_uuid: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=False)
+    user_quest_description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    quest_status: Mapped[QuestStatus] = mapped_column(
+        QUEST_STATUS_ENUM,
+        nullable=False,
+        server_default=text("'PENDING'::quest_status_enum"),
+    )
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=False), nullable=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("TRUE"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=False), nullable=False)
+    created_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    modified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=False), nullable=True)
+    modified_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+
+
+class EventCategory(base):
+    __tablename__ = "event_categories"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    category_name: Mapped[str] = mapped_column(String(100), nullable=False)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    display_order: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("TRUE"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=False), nullable=False)
+    created_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    modified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=False), nullable=True)
+    modified_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+
+
+class EventFormat(base):
+    __tablename__ = "event_formats"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True)
+    format_name: Mapped[str] = mapped_column(String(100), nullable=False)
+    description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    display_order: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("TRUE"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=False), nullable=False)
+    created_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    modified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=False), nullable=True)
+    modified_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+
+
 class Event(base):
     __tablename__ = "events"
 
@@ -297,9 +486,24 @@ class Event(base):
         ForeignKey("event_organizers.id"),
         nullable=True,
     )
+    event_category_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("event_categories.id"),
+        nullable=False,
+    )
+    event_format_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True),
+        ForeignKey("event_formats.id"),
+        nullable=True,
+    )
     event_title: Mapped[str] = mapped_column(String(255), nullable=False)
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
-    event_category: Mapped[str] = mapped_column(String(60), nullable=False)
+    eligibility: Mapped[str] = mapped_column(String(20), nullable=False, server_default=text("'ALL'"))
+    fee_type: Mapped[str] = mapped_column(String(20), nullable=False, server_default=text("'FREE'"))
+    fee_amount: Mapped[float | None] = mapped_column(Numeric(10, 2), nullable=True)
+    has_prizes: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("FALSE"))
+    has_benefits: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("FALSE"))
+    is_sponsored: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("FALSE"))
     starts_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=False),
         nullable=True,

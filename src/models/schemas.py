@@ -1,63 +1,98 @@
 import uuid
-from datetime import datetime
+from datetime import date, datetime
 
 from pydantic import BaseModel
 
-class DashboardUser(BaseModel):
-    user_id: uuid.UUID
-    full_name: str
-    role: str
+
+class DashboardDashboardKPI(BaseModel):
+    daily_quest: str
+    labx_points: int
+    labx_coins: int
+    global_rank: int | None = None
+    domain_rank: int | None = None
 
 
-class DashboardMetric(BaseModel):
-    key: str
-    title: str
-    value: str
-    description: str
+class DashboardProjectDetails(BaseModel):
+    level: int
+    category: str
+    current_stage: str | None = None
+    next_activity: str | None = None
 
 
-class ProjectProgress(BaseModel):
+class DashboardProjectProgression(BaseModel):
     project_id: uuid.UUID
     project_name: str
-    assessment_completed: bool
-    roadmap_ready: bool
+    project_details: DashboardProjectDetails
+    overall_progress: dict
+    mission_summary: dict
+
+
+class DashboardRoadmapStage(BaseModel):
+    stage_uuid: uuid.UUID
+    stage_name: str
+    status: str
+    levels_completed: int
+    total_levels: int
     progress_percentage: float
 
 
-class DashboardAchievement(BaseModel):
-    achievement_id: uuid.UUID
+class DashboardRoadmapOverview(BaseModel):
+    roadmaps_ready: int
+    total_roadmaps: int
+    assessments_in_progress: int
+    covered_levels: int
+    total_levels: int
+    covered_stages: int
+    total_stages: int
+    stages: list[DashboardRoadmapStage]
+
+
+class DashboardDashboardAchievement(BaseModel):
+    achievement_uuid: uuid.UUID
     name: str
-    description: str | None
-    earned: bool
+    description: str | None = None
+    status: str
+    progress_percentage: float
+    progress_label: str
 
 
-class DashboardEvent(BaseModel):
-    event_id: uuid.UUID
-    title: str
-    start_date: datetime
+class DashboardAchievementsOverview(BaseModel):
+    badges_earned: int
+    badges_remaining: int
+    progress_percentage: float
+    items: list[DashboardDashboardAchievement]
+
+
+class DashboardDashboardEvent(BaseModel):
+    event_uuid: uuid.UUID
+    event_name: str
+    event_type: str
+    mode: str
+    start_date: date
     registration_status: str
 
 
-class RecentActivity(BaseModel):
-    activity_id: uuid.UUID
-    title: str
-    activity_type: str
-    created_at: datetime
+class DashboardEventsList(BaseModel):
+    for_you: list[DashboardDashboardEvent]
+    my_events: list[DashboardDashboardEvent]
 
 
-class DashboardData(BaseModel):
-    user: DashboardUser | None
-    metrics: list[DashboardMetric]
-    project_progress: list[ProjectProgress]
-    achievements: list[DashboardAchievement]
-    events: list[DashboardEvent]
-    recent_activity: list[RecentActivity]
+class DashboardEventsOverview(BaseModel):
+    events_list: DashboardEventsList
+
+
+class DashboardDashboardData(BaseModel):
+    kpi: DashboardDashboardKPI
+    project_progression: DashboardProjectProgression | None = None
+    roadmap_overview: DashboardRoadmapOverview
+    achievements: DashboardAchievementsOverview
+    events_overview: DashboardEventsOverview
 
 
 class DashboardResponse(BaseModel):
     status: int
     message: str
-    data: DashboardData
+    data: DashboardDashboardData
     request_id: uuid.UUID
     timestamp: datetime
 

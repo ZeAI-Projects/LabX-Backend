@@ -1,4 +1,6 @@
-from fastapi import APIRouter, Depends, Request
+import uuid
+
+from fastapi import APIRouter, Depends
 from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -6,6 +8,7 @@ from database import get_db_session
 from src.controller.achievements_controller import get_achievements
 from src.controller.controller import get_dashboard
 from src.models.schemas import DashboardResponse, ErrorResponse
+from src.auth import get_authenticated_user_id
 
 router = APIRouter()
 
@@ -33,11 +36,7 @@ async def achievements(database: AsyncSession = Depends(get_db_session)):
     "/api/v1/dashboard",
     response_model=DashboardResponse,
     summary="Get Founder dashboard",
-    description=(
-        "Retrieve the Dashboard for the Founder identified by the optional "
-        "x-user-id header. Missing or invalid header values retain the "
-        "existing empty-Dashboard response behavior."
-    ),
+    description="Retrieve Dashboard details for the authenticated Founder.",
     responses={
         405: {
             "model": ErrorResponse,
@@ -52,21 +51,11 @@ async def achievements(database: AsyncSession = Depends(get_db_session)):
             "description": "Unexpected Dashboard retrieval error.",
         }
     },
-    openapi_extra={
-        "parameters": [
-            {
-                "name": "x-user-id",
-                "in": "header",
-                "required": False,
-                "description": "Founder UUID used to select Dashboard data.",
-                "schema": {"type": "string", "format": "uuid"},
-            }
-        ]
-    },
 )
 async def dashboard(
-    request: Request,
+    user_id: uuid.UUID = Depends(get_authenticated_user_id),
+    roadmap_uuid: str | None = None,
     database: AsyncSession = Depends(get_db_session),
 ) -> JSONResponse:
-    """Return the Dashboard response for the requested Founder."""
-    return await get_dashboard(request, database)
+    """Return the Dashboard response for the authenticated Founder."""
+    return await get_dashboard(database, user_id, roadmap_uuid)
