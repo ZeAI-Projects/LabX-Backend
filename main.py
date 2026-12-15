@@ -14,7 +14,7 @@ logger = logging.getLogger(__name__)
 
 app = FastAPI(
     title="LabX Achievements API",
-    version="1.0.0",
+version="1.0.0",
 )
 app.include_router(router, prefix="/api/v1")
 

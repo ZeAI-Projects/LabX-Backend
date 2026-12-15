@@ -128,6 +128,7 @@ async def login(
 ) -> dict[str, Any]:
     """Authenticate a local user with Supabase and return their session."""
     try:
+        print(email, password)
         await supabase_request(
             "POST",
             "/auth/v1/token?grant_type=password",

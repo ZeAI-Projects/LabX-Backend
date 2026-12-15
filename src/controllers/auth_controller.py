@@ -253,6 +253,8 @@ async def login(
     """Authenticate a user and return a consistent JSON response."""
     try:
         request_payload, parse_error = await read_json_body(request)
+        print(request_payload)
+        
         if parse_error is not None:
             return send_auth_response(
                 status.HTTP_400_BAD_REQUEST,
