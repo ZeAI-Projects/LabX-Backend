@@ -1,11 +1,18 @@
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import and_, func, or_, select, text
+from sqlalchemy import and_, func, or_, select, text, String
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.models.event_model import Event, EventOrganizer, EventRegistration, SavedEvent
+from src.models.event_model import (
+    Event,
+    EventCategory,
+    EventFormat,
+    EventOrganizer,
+    EventRegistration,
+    SavedEvent,
+)
 from src.models.events_schemas import EventsEventListRequest
 from src.models.user_model import User
 
@@ -57,7 +64,12 @@ async def list_events(
     """Fetch supported event fields for the requested scope and page."""
     now = datetime.now(timezone.utc)
     filters = request.filters
-    query = select(Event).where(Event.is_active.is_(True))
+    query = (
+        select(Event)
+        .outerjoin(EventCategory, Event.event_category_id == EventCategory.id)
+        .outerjoin(EventFormat, Event.event_format_id == EventFormat.id)
+        .where(Event.is_active.is_(True))
+    )
 
     if request.search:
         search = f"%{request.search}%"
@@ -68,13 +80,66 @@ async def list_events(
             )
         )
     if filters.category:
-        query = query.where(Event.event_category == filters.category)
+        query = query.where(
+            or_(
+                EventCategory.name.ilike(f"%{filters.category}%"),
+                func.cast(Event.event_category_id, String).ilike(
+                    f"%{filters.category}%"
+                ),
+            )
+        )
+    if filters.format:
+        query = query.where(EventFormat.name.ilike(f"%{filters.format}%"))
     if filters.location:
         query = query.where(Event.venue.ilike(f"%{filters.location}%"))
     if filters.start_date:
         query = query.where(func.date(Event.starts_at) >= filters.start_date)
     if filters.end_date:
         query = query.where(func.date(Event.ends_at) <= filters.end_date)
+    if filters.eligibility:
+        query = query.where(
+            Event.eligibility.ilike(f"%{filters.eligibility}%")
+        )
+    if filters.fee:
+        fee = filters.fee.strip().lower()
+        if fee in {"free", "0", "no_fee"}:
+            query = query.where(
+                or_(
+                    Event.fee_type.ilike("free"),
+                    Event.fee_amount.is_(None),
+                    Event.fee_amount == 0,
+                )
+            )
+        elif fee in {"paid", "fee"}:
+            query = query.where(
+                or_(
+                    Event.fee_type.ilike("paid"),
+                    Event.fee_amount > 0,
+                )
+            )
+        else:
+            query = query.where(Event.fee_type.ilike(f"%{filters.fee}%"))
+    if filters.prizes_and_benefits:
+        value = filters.prizes_and_benefits.strip().lower()
+        if value in {"true", "yes", "1", "prizes", "benefits", "both"}:
+            query = query.where(
+                or_(Event.has_prizes.is_(True), Event.has_benefits.is_(True))
+            )
+        elif value in {"false", "no", "0", "none"}:
+            query = query.where(
+                and_(
+                    or_(Event.has_prizes.is_(False), Event.has_prizes.is_(None)),
+                    or_(Event.has_benefits.is_(False), Event.has_benefits.is_(None)),
+                )
+            )
+    if filters.sponsorship:
+        value = filters.sponsorship.strip().lower()
+        if value in {"true", "yes", "1", "sponsored"}:
+            query = query.where(Event.is_sponsored.is_(True))
+        elif value in {"false", "no", "0", "not_sponsored"}:
+            query = query.where(
+                or_(Event.is_sponsored.is_(False), Event.is_sponsored.is_(None))
+            )
 
     if request.scope == "UPCOMING":
         query = query.where(Event.starts_at > now)

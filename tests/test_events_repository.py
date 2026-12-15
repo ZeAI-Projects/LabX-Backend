@@ -115,9 +115,20 @@ def test_events_foreign_keys_match_relationships_in_er():
     } == {"guilds.id"}
     assert {
         foreign_key.target_fullname
+        for foreign_key in Event.__table__.c.event_category_id.foreign_keys
+    } == {"event_categories.id"}
+    assert {
+        foreign_key.target_fullname
+        for foreign_key in Event.__table__.c.event_format_id.foreign_keys
+    } == {"event_formats.id"}
+    assert {
+        foreign_key.target_fullname
         for foreign_key in SavedEvent.__table__.c.event_id.foreign_keys
     } == {"events.id"}
-    assert not SavedEvent.__table__.c.user_id.foreign_keys
+    assert {
+        foreign_key.target_fullname
+        for foreign_key in SavedEvent.__table__.c.user_id.foreign_keys
+    } == {"users.id"}
 
 
 def test_event_organizer_query_uses_er_user_relationship():
@@ -190,7 +201,7 @@ def test_event_query_applies_supported_filters_scope_search_and_pagination():
     query = database.statements[1]
     assert "lower(events.event_title) LIKE lower" in query
     assert "lower(events.description) LIKE lower" in query
-    assert "events.event_category =" in query
+    assert "event_categories.name" in query
     assert "lower(events.venue) LIKE lower" in query
     assert "date(events.starts_at)" in query
     assert "date(events.ends_at)" in query

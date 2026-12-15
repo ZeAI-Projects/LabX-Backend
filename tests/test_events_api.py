@@ -7,8 +7,11 @@ from fastapi.testclient import TestClient
 
 from database import get_db_session
 from main import app
-from src.controllers.events_controller import MOCK_USER_ID
 from src.repository import events_repository
+from src.utils.auth import get_authenticated_labx_user
+
+
+TEST_USER_ID = uuid.UUID("11111111-1111-4111-8111-111111111111")
 
 
 @pytest.fixture
@@ -17,7 +20,11 @@ def client():
         yield object()
 
     original = app.dependency_overrides.get(get_db_session)
+    original_auth = app.dependency_overrides.get(get_authenticated_labx_user)
     app.dependency_overrides[get_db_session] = fake_database_session
+    async def fake_authenticated_user():
+        return TEST_USER_ID
+    app.dependency_overrides[get_authenticated_labx_user] = fake_authenticated_user
     try:
         with TestClient(app) as test_client:
             yield test_client
@@ -26,6 +33,10 @@ def client():
             app.dependency_overrides.pop(get_db_session, None)
         else:
             app.dependency_overrides[get_db_session] = original
+        if original_auth is None:
+            app.dependency_overrides.pop(get_authenticated_labx_user, None)
+        else:
+            app.dependency_overrides[get_authenticated_labx_user] = original_auth
 
 
 @pytest.fixture
@@ -35,7 +46,19 @@ def event():
         id=uuid.uuid4(),
         event_title="Founder Demo Day",
         description="A demo event",
-        event_category="Community",
+        event_category_id=uuid.uuid4(),
+        event_category=SimpleNamespace(name="Community"),
+        event_format_id=None,
+        event_format=None,
+        eligibility=None,
+        fee_type=None,
+        fee_amount=None,
+        has_prizes=None,
+        has_benefits=None,
+        is_sponsored=None,
+        timezone="UTC",
+        capacity=None,
+        event_link_url=None,
         starts_at=starts_at,
         ends_at=starts_at + timedelta(hours=2),
         registration_deadline=starts_at - timedelta(hours=1),
@@ -104,6 +127,7 @@ def test_post_events_returns_rows_kpis_filters_and_pagination(
         "live_and_upcoming_count": 8,
         "saved_events_count": 2,
         "my_registrations_count": 3,
+        "participation_records_count": None,
     }
     assert data["pagination"] == {
         "page": 2,
@@ -114,8 +138,7 @@ def test_post_events_returns_rows_kpis_filters_and_pagination(
     assert observed["request"].scope == "UPCOMING"
     assert observed["request"].search == "Founder"
     assert observed["request"].filters.category == "Community"
-    assert observed["user_uuid"] == MOCK_USER_ID
-    assert "participation_records_count" in body["message"]
+    assert observed["user_uuid"] == TEST_USER_ID
 
 
 def test_post_events_omits_unverified_saved_and_participation_values(
@@ -154,7 +177,6 @@ def test_post_events_omits_unverified_saved_and_participation_values(
     assert "saved_events_count" not in body["data"]["kpi"]
     assert "is_saved" not in body["data"]["events"][0]
     assert "saved-event schema unverified" in body["message"]
-    assert "participation_records_count" in body["message"]
 
 
 def test_get_event_returns_supported_details_and_user_state(
@@ -165,7 +187,7 @@ def test_get_event_returns_supported_details_and_user_state(
         return event
 
     async def fake_states(database, event_uuids, user_uuid):
-        assert user_uuid == MOCK_USER_ID
+        assert user_uuid == TEST_USER_ID
         return {event.id: (True, True)}
 
     async def fake_organizers(database, event_uuids):
@@ -186,7 +208,7 @@ def test_get_event_returns_supported_details_and_user_state(
     assert data["is_registered"] is True
     assert data["registration_status"] == "registered"
     assert data["contact"]["email"] == "community@example.test"
-    assert "schedule" in body["message"]
+    assert data["schedule"]["timezone"] == "UTC"
 
 
 def test_get_event_missing_and_invalid_uuid(client, monkeypatch):
@@ -209,7 +231,7 @@ def test_registration_create_and_duplicate_are_idempotent(client, event, monkeyp
         return event
 
     async def fake_get_registration(database, event_uuid, user_uuid):
-        assert user_uuid == MOCK_USER_ID
+        assert user_uuid == TEST_USER_ID
         return stored["registration"]
 
     async def fake_create_registration(database, event_uuid, user_uuid, guild_uuid):
@@ -261,7 +283,7 @@ def test_saved_and_unsaved_operations(
         return event
 
     async def fake_set_saved(database, event_uuid, user_uuid, requested_state):
-        assert user_uuid == MOCK_USER_ID
+        assert user_uuid == TEST_USER_ID
         assert requested_state is is_saved
         return (
             datetime(2026, 12, 11, tzinfo=timezone.utc)
@@ -276,7 +298,6 @@ def test_saved_and_unsaved_operations(
         "/api/v1/events/saved",
         json={
             "event_uuid": str(event.id),
-            "user_id": str(MOCK_USER_ID),
             "is_saved": is_saved,
         },
     )
@@ -285,7 +306,7 @@ def test_saved_and_unsaved_operations(
     assert data["saved_at"] == expected_saved_at
 
 
-def test_saved_user_mismatch_is_forbidden_without_writing(client, monkeypatch):
+def test_saved_request_rejects_client_user_id(client, monkeypatch):
     async def fail_if_called(*args, **kwargs):
         raise AssertionError("saved operation must not be attempted")
 
@@ -298,8 +319,8 @@ def test_saved_user_mismatch_is_forbidden_without_writing(client, monkeypatch):
             "is_saved": True,
         },
     )
-    assert response.status_code == 403
-    assert response.json()["error"]["code"] == "FORBIDDEN"
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "VALIDATION_ERROR"
 
 
 def test_saved_write_reports_unprovisioned_table(client, event, monkeypatch):
@@ -315,7 +336,6 @@ def test_saved_write_reports_unprovisioned_table(client, event, monkeypatch):
         "/api/v1/events/saved",
         json={
             "event_uuid": str(event.id),
-            "user_id": str(MOCK_USER_ID),
             "is_saved": True,
         },
     )

@@ -18,12 +18,12 @@ from src.utils.events_utils import events_error, events_success
 
 
 logger = logging.getLogger(__name__)
-MOCK_USER_ID = uuid.UUID("8e8f55d4-0f9c-4b79-86ea-0f59a4b99ded")
 
 
 async def list_events(
     request: Request,
     database: AsyncSession,
+    user_uuid: uuid.UUID,
 ) -> JSONResponse:
     try:
         body = await request.json()
@@ -41,7 +41,7 @@ async def list_events(
         data, unsupported_fields = await events_service.list_events(
             database,
             parsed_request,
-            MOCK_USER_ID,
+            user_uuid,
         )
         message = "Events retrieved successfully"
         if unsupported_fields:
@@ -79,12 +79,13 @@ async def list_events(
 async def get_event_details(
     event_uuid: uuid.UUID,
     database: AsyncSession,
+    user_uuid: uuid.UUID,
 ) -> JSONResponse:
     try:
         details, unsupported_fields = await events_service.get_event_details(
             database,
             event_uuid,
-            MOCK_USER_ID,
+            user_uuid,
         )
         if details is None:
             return events_error(
@@ -121,6 +122,7 @@ async def get_event_details(
 async def register_event(
     request: Request,
     database: AsyncSession,
+    user_uuid: uuid.UUID,
 ) -> JSONResponse:
     try:
         try:
@@ -139,7 +141,7 @@ async def register_event(
         outcome, event_uuid = await events_service.register_event(
             database,
             parsed_request.event_uuid,
-            MOCK_USER_ID,
+            user_uuid,
         )
         status_code = 200 if outcome == "existing" else 201
         return events_success(
@@ -172,6 +174,7 @@ async def register_event(
 async def update_saved_event(
     request: Request,
     database: AsyncSession,
+    user_uuid: uuid.UUID,
 ) -> JSONResponse:
     try:
         body = await request.json()
@@ -189,19 +192,11 @@ async def update_saved_event(
             code="VALIDATION_ERROR",
             details=exc.errors(),
         )
-
-    if parsed_request.user_id != str(MOCK_USER_ID):
-        return events_error(
-            status_code=403,
-            message="User is not permitted to access this resource",
-            code="FORBIDDEN",
-        )
-
     try:
         is_saved, saved_at = await events_service.update_saved_event(
             database,
             parsed_request.event_uuid,
-            MOCK_USER_ID,
+            user_uuid,
             parsed_request.is_saved,
         )
         data = {

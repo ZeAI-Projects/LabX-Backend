@@ -12,6 +12,7 @@ from src.controllers.events_controller import (
     update_saved_event,
 )
 from database import get_db_session
+from src.utils.auth import get_authenticated_labx_user
 
 router = APIRouter()
 
@@ -55,29 +56,33 @@ async def employee_detail_by_id(
 async def events(
     request: Request,
     database: AsyncSession = Depends(get_db_session),
+    user_uuid: uuid.UUID = Depends(get_authenticated_labx_user),
 ):
-    return await list_events(request, database)
+    return await list_events(request, database, user_uuid)
 
 
 @router.get("/api/v1/events/{event_uuid}")
 async def event_details(
     event_uuid: uuid.UUID,
     database: AsyncSession = Depends(get_db_session),
+    user_uuid: uuid.UUID = Depends(get_authenticated_labx_user),
 ):
-    return await get_event_details(event_uuid, database)
+    return await get_event_details(event_uuid, database, user_uuid)
 
 
 @router.post("/api/v1/events/registrations")
 async def events_registration(
     request: Request,
     database: AsyncSession = Depends(get_db_session),
+    user_uuid: uuid.UUID = Depends(get_authenticated_labx_user),
 ):
-    return await register_event(request, database)
+    return await register_event(request, database, user_uuid)
 
 
 @router.patch("/api/v1/events/saved")
 async def events_saved(
     request: Request,
     database: AsyncSession = Depends(get_db_session),
+    user_uuid: uuid.UUID = Depends(get_authenticated_labx_user),
 ):
-    return await update_saved_event(request, database)
+    return await update_saved_event(request, database, user_uuid)

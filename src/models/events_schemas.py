@@ -25,7 +25,6 @@ class EventsRegistrationData(BaseModel):
 
 class EventsSavedRequest(BaseModel):
     event_uuid: uuid.UUID
-    user_id: str
     is_saved: bool
 
     model_config = ConfigDict(extra="forbid")

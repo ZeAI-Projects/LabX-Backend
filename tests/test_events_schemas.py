@@ -9,6 +9,9 @@ from src.controllers.events_controller import update_saved_event
 from src.controllers import events_controller
 from src.routes.routes import router
 from database import get_db_session
+from src.utils.auth import get_authenticated_labx_user
+
+TEST_USER_ID = uuid.UUID("11111111-1111-4111-8111-111111111111")
 
 from src.models.events_schemas import (
     EventsEventListRequest,
@@ -29,7 +32,6 @@ def test_registration_request_accepts_only_event_uuid():
 def test_saved_request_accepts_only_documented_fields():
     model = EventsSavedRequest(
         event_uuid=uuid.uuid4(),
-        user_id=str(uuid.uuid4()),
         is_saved=True,
     )
     assert model.is_saved is True
@@ -53,13 +55,19 @@ def test_event_list_request_validates_scope_search_and_pagination():
         )
 
 
-def test_events_endpoints_do_not_require_authorization_header():
+def test_events_endpoints_require_labx_authentication():
     event_routes = [
         route for route in router.routes
         if getattr(route, "path", "").startswith("/api/v1/events")
     ]
     assert len(event_routes) == 4
-    assert all(not route.dependant.header_params for route in event_routes)
+    assert all(
+        any(
+            dependency.call is get_authenticated_labx_user
+            for dependency in route.dependant.dependencies
+        )
+        for route in event_routes
+    )
     assert all(
         any(dependency.call is get_db_session for dependency in route.dependant.dependencies)
         for route in event_routes
@@ -82,11 +90,13 @@ def test_list_events_passes_shared_mock_user_id(monkeypatch):
         '{"scope":"UPCOMING","search":"","filters":{},'
         '"pagination":{"page":1,"page_size":10}}',
     )
-    response = asyncio.run(events_controller.list_events(request, object()))
+    response = asyncio.run(
+        events_controller.list_events(request, object(), TEST_USER_ID)
+    )
 
     assert response.status_code == 200
     assert "participation_records_count" in response.body.decode()
-    assert observed["user_uuid"] == events_controller.MOCK_USER_ID
+    assert observed["user_uuid"] == TEST_USER_ID
 
 
 def test_event_details_passes_shared_mock_user_id(monkeypatch):
@@ -102,11 +112,11 @@ def test_event_details_passes_shared_mock_user_id(monkeypatch):
         fake_get_event,
     )
     response = asyncio.run(
-        events_controller.get_event_details(uuid.uuid4(), object())
+        events_controller.get_event_details(uuid.uuid4(), object(), TEST_USER_ID)
     )
 
     assert response.status_code == 200
-    assert observed["user_uuid"] == events_controller.MOCK_USER_ID
+    assert observed["user_uuid"] == TEST_USER_ID
 
 
 def test_registration_uses_shared_mock_user_id(monkeypatch):
@@ -124,10 +134,12 @@ def test_registration_uses_shared_mock_user_id(monkeypatch):
         "/api/v1/events/registrations",
         '{"event_uuid":"' + str(event_uuid) + '"}',
     )
-    response = asyncio.run(events_controller.register_event(request, object()))
+    response = asyncio.run(
+        events_controller.register_event(request, object(), TEST_USER_ID)
+    )
 
     assert response.status_code == 201
-    assert observed["user_uuid"] == events_controller.MOCK_USER_ID
+    assert observed["user_uuid"] == TEST_USER_ID
 
 
 def test_saved_event_uses_shared_mock_user_id(monkeypatch):
@@ -147,27 +159,30 @@ def test_saved_event_uses_shared_mock_user_id(monkeypatch):
     request = _json_request(
         "PATCH",
         "/api/v1/events/saved",
-        '{"event_uuid":"' + str(uuid.uuid4()) + '","user_id":"' +
-        str(events_controller.MOCK_USER_ID) + '","is_saved":true}',
+        '{"event_uuid":"' + str(uuid.uuid4()) + '","is_saved":true}',
     )
-    response = asyncio.run(events_controller.update_saved_event(request, object()))
+    response = asyncio.run(
+        events_controller.update_saved_event(request, object(), TEST_USER_ID)
+    )
 
     assert response.status_code == 200
     assert observed == {
-        "user_uuid": events_controller.MOCK_USER_ID,
+        "user_uuid": TEST_USER_ID,
         "is_saved": True,
     }
 
 
-def test_saved_event_mismatched_user_returns_forbidden():
+def test_saved_event_rejects_client_user_id():
     request = _json_request(
         "PATCH",
         "/api/v1/events/saved",
-        '{"event_uuid":"' + str(uuid.uuid4()) + '","user_id":"' +
-        str(uuid.uuid4()) + '","is_saved":true}',
+        '{"event_uuid":"' + str(uuid.uuid4()) +
+        '","user_id":"' + str(uuid.uuid4()) + '","is_saved":true}',
     )
-    response = asyncio.run(update_saved_event(request, object()))
-    assert response.status_code == 403
+    response = asyncio.run(
+        update_saved_event(request, object(), TEST_USER_ID)
+    )
+    assert response.status_code == 422
 
 
 def _json_request(method: str, path: str, body: str) -> Request:

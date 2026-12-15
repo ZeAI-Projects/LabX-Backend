@@ -44,12 +44,36 @@ def _event_card(
     organizer_name: str | None,
 ) -> tuple[dict[str, Any], list[str]]:
     now = datetime.now(timezone.utc)
+    category = getattr(getattr(event, "category", None), "name", None)
+    if category is None:
+        category = getattr(event, "event_category", None)
+        if not isinstance(category, str):
+            category = getattr(category, "name", None)
+    event_format = getattr(getattr(event, "event_format", None), "name", None)
     card: dict[str, Any] = {
         "event_uuid": str(event.id),
         "event_name": event.event_title,
-        "category": event.event_category,
+        "category": category,
+        "category_id": str(event.event_category_id) if getattr(event, "event_category_id", None) else None,
+        "format": event_format,
+        "format_id": str(event.event_format_id) if getattr(event, "event_format_id", None) else None,
+        "eligibility": getattr(event, "eligibility", None),
+        "fee_type": getattr(event, "fee_type", None),
+        "fee_amount": (
+            str(event.fee_amount) if getattr(event, "fee_amount", None) is not None else None
+        ),
+        "has_prizes": getattr(event, "has_prizes", None),
+        "has_benefits": getattr(event, "has_benefits", None),
+        "is_sponsored": getattr(event, "is_sponsored", None),
+        "timezone": getattr(event, "timezone", None),
+        "starts_at": _utc_iso(getattr(event, "starts_at", None)),
+        "ends_at": _utc_iso(getattr(event, "ends_at", None)),
+        "capacity": getattr(event, "capacity", None),
+        "available_places": None,
+        "participation_records_count": None,
+        "reminder_enabled": None,
     }
-    unsupported = ["timezone", "mode_of_event"]
+    unsupported = ["mode_of_event"]
     if is_saved is None:
         unsupported.append("is_saved (saved-event schema unverified)")
     else:
@@ -70,7 +94,6 @@ def _event_card(
     if compact:
         return card, unsupported
 
-    unsupported.extend(("eligibility", "fee", "is_sponsored"))
     if organizer_name is None:
         unsupported.append("organizer")
     else:
@@ -95,6 +118,8 @@ def _event_card(
         card["location"] = event.venue
     else:
         unsupported.append("location")
+    card["venue"] = getattr(event, "venue", None)
+    card["event_link_url"] = getattr(event, "event_link_url", None)
 
     if is_registered:
         card["registration_status"] = "registered"
@@ -113,14 +138,6 @@ async def list_events(
     request: EventsEventListRequest,
     user_uuid: uuid.UUID,
 ) -> tuple[dict[str, Any], list[str]]:
-    unsupported_filters = [
-        name
-        for name in ("format", "eligibility", "fee", "prizes_and_benefits", "sponsorship")
-        if getattr(request.filters, name) is not None
-    ]
-    if unsupported_filters:
-        raise UnsupportedEventFilters(unsupported_filters)
-
     events, total_items = await events_repository.list_events(
         database,
         request,
@@ -139,7 +156,8 @@ async def list_events(
     compact = request.scope in {"SAVED", "PAST_HISTORY", "COMPLETED_EVENTS"}
 
     cards: list[dict[str, Any]] = []
-    unsupported_fields = ["kpi.participation_records_count"]
+    kpi["participation_records_count"] = None
+    unsupported_fields = []
     if "saved_events_count" not in kpi:
         unsupported_fields.append(
             "kpi.saved_events_count (saved-event schema unverified)"
@@ -211,10 +229,17 @@ async def get_event_details(
         "email": organizer_email,
         "phone": None,
     }
+    details["schedule"] = {
+        "timezone": getattr(event, "timezone", None),
+        "starts_at": _utc_iso(getattr(event, "starts_at", None)),
+        "ends_at": _utc_iso(getattr(event, "ends_at", None)),
+        "registration_deadline": _utc_iso(
+            getattr(event, "registration_deadline", None)
+        ),
+    }
     unsupported.extend(
         (
             "registration_channel",
-            "schedule",
             "registration_note",
             "saved_confirmation_message",
             "registered_confirmation_message",

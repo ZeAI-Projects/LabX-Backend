@@ -44,6 +44,9 @@ class Settings(BaseSettings):
 
     # Application configuration
     frontend_origins: str = ""
+    app_env: str = "production"
+    mock_auth_enabled: bool = False
+    mock_user_id: str = ""
 
     def get_database_url(self) -> str:
         """
@@ -52,7 +55,10 @@ class Settings(BaseSettings):
         DATABASE_URL takes priority over DB_* settings.
         """
 
-        if self.database_url:
+        db_fields = {"db_user", "db_password", "db_host", "db_port", "db_name"}
+        has_explicit_db_fields = bool(db_fields.intersection(self.model_fields_set))
+
+        if self.database_url and not has_explicit_db_fields:
             url = self.database_url.strip()
 
             if url.startswith("postgres://"):
