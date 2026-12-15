@@ -3,7 +3,7 @@ from datetime import date
 from decimal import Decimal
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import AliasChoices, BaseModel, ConfigDict, EmailStr, Field
 
 from src.models.auth_model import UserRole
 
@@ -22,7 +22,11 @@ class EmployeeResponse(BaseModel):
 
 class LoginRequest(BaseModel):
     email: EmailStr
-    password: str = Field(min_length=1)
+    password: str = Field(
+        min_length=1,
+        validation_alias=AliasChoices("password", "hashed_password"),
+        description="Hashed password supplied by the client.",
+    )
 
 
 class VerifyOtpRequest(BaseModel):

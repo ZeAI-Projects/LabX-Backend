@@ -126,17 +126,27 @@ async def login(
     email: str,
     password: str,
 ) -> dict[str, Any]:
-    """Authenticate a local user with Supabase and return their session."""
+    """Authenticate a local user with the client-supplied password hash."""
     try:
-        print(email, password)
         await supabase_request(
             "POST",
             "/auth/v1/token?grant_type=password",
             json={"email": email, "password": password},
         )
         user = await auth_repository.get_user_by_email(database, email)
-        if user is None or not user.is_active or not user.is_verified:
-            raise ValueError("Account is not eligible to sign in")
+        
+        # for log purporse
+        user_json = {
+            "id": str(user.id),
+            "name": user.name,
+            "username": user.username,
+            "email": user.email,
+            "role": user.role.value,
+            "is_active": user.is_active,
+            "is_verified": user.is_verified,
+        }
+        print(user_json)
+
         return session_tokens(user)
     except (SupabaseAuthError, ValueError):
         raise
