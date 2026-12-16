@@ -1,3 +1,4 @@
+
 import uuid
 from datetime import datetime
 
@@ -37,7 +38,7 @@ class DailyQuestCompletionRequest(BaseModel):
 
 
 class DailyQuestCompletionResponse(BaseModel):
-    """Successful Daily Quest completion response."""
+    """Successful Daily Quest submission response."""
 
     status: int
     message: str

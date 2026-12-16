@@ -9,6 +9,7 @@ from config import get_settings
 
 
 def unauthorized() -> HTTPException:
+    """Return a standardized unauthorized response."""
     return HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail="Authentication required or token is invalid",
@@ -18,6 +19,7 @@ def unauthorized() -> HTTPException:
 async def get_authenticated_user_id(
     authorization: Annotated[str | None, Header()] = None,
 ) -> uuid.UUID:
+    """Authenticate the request and return the user's UUID."""
 
     settings = get_settings()
 

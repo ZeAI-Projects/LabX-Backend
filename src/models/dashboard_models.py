@@ -1,3 +1,4 @@
+
 import uuid
 from datetime import date, datetime, time
 from enum import Enum
@@ -51,24 +52,29 @@ USER_ROLE_ENUM = ENUM(
     create_type=False,
     values_callable=lambda enum_type: [member.value for member in enum_type],
 )
+
 VERIFICATION_STATUS_ENUM = ENUM(
     VerificationStatus,
     name="verification_status_enum",
     create_type=False,
     values_callable=lambda enum_type: [member.value for member in enum_type],
 )
+
 REGISTRATION_STATUS_ENUM = ENUM(
     RegistrationStatus,
     name="registration_status_enum",
     create_type=False,
     values_callable=lambda enum_type: [member.value for member in enum_type],
 )
+
 PROGRESS_STATUS_ENUM = ENUM(
     ProgressStatus,
     name="progress_status_enum",
     create_type=False,
     values_callable=lambda enum_type: [member.value for member in enum_type],
 )
+
+
 class User(base):
     __tablename__ = "users"
 

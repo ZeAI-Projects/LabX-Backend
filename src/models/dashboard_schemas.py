@@ -6,7 +6,6 @@ from pydantic import BaseModel
 
 
 class DashboardDashboardKPI(BaseModel):
-    # labx_coins is null until the ER/live schema confirms a source column.
     daily_quest: str | None = None
     labx_points: int
     labx_coins: int | None = None
@@ -106,5 +105,3 @@ class DashboardResponse(BaseModel):
     data: DashboardDashboardData
     request_id: uuid.UUID
     timestamp: datetime
-
-
