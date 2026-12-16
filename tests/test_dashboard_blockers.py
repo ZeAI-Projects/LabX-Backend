@@ -1,6 +1,6 @@
 import unittest
 
-from src.models.schemas import (
+from src.models.dashboard_schemas import (
     DashboardDashboardKPI,
     DashboardDashboardData,
     DashboardRoadmapOverview,

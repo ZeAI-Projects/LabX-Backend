@@ -6,9 +6,9 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.service import service
+from src.services import dashboard_service
 from src.utils.helper_utils import utc_timestamp
-from src.models.schemas import DashboardDashboardData
+from src.models.dashboard_schemas import DashboardDashboardData
 
 
 async def get_dashboard(
@@ -16,6 +16,7 @@ async def get_dashboard(
     user_id: uuid.UUID,
     roadmap_uuid: str | None = None,
 ) -> JSONResponse:
+    """Validate Dashboard inputs and construct the successful API response."""
     selected_roadmap = None
     if roadmap_uuid is not None:
         try:
@@ -26,7 +27,7 @@ async def get_dashboard(
                 detail="roadmap_uuid must be a valid UUID",
             ) from None
 
-    dashboard: dict[str, Any] | None = await service.get_dashboard(
+    dashboard: dict[str, Any] | None = await dashboard_service.get_dashboard(
         database,
         user_id,
         selected_roadmap,

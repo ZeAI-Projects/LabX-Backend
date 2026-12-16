@@ -41,13 +41,13 @@ def send_response(
     )
 
 
-def send_dashboard_error_response(
+def send_api_error_response(
     status_code: int,
     message: str,
     error: str,
     headers: Mapping[str, str] | None = None,
 ) -> JSONResponse:
-    """Build the Dashboard error response envelope."""
+    """Build the shared standardized API error response envelope."""
     return JSONResponse(
         status_code=status_code,
         headers=headers,

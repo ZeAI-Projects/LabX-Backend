@@ -12,3 +12,19 @@ class DashboardForbiddenError(DashboardError):
 
 class DashboardConnectivityError(DashboardError):
     """Raised when the database endpoint cannot be reached."""
+
+
+class DailyQuestError(Exception):
+    """Base exception for Daily Quest application failures."""
+
+
+class DailyQuestRepositoryError(DailyQuestError):
+    """Raised when Daily Quest database operations fail."""
+
+
+class DailyQuestValidationError(DailyQuestError):
+    """Raised when a Daily Quest request violates an application rule."""
+
+
+class AchievementsRepositoryError(Exception):
+    """Raised when Achievements database operations fail."""

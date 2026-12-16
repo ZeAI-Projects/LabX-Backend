@@ -6,10 +6,11 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.models.dashboard_models import Quest, UserQuest
+from src.models.daily_quest_model import Quest, UserQuest
 
 
 async def list_daily_quests(database: AsyncSession) -> list[dict[str, Any]]:
+    """Fetch active quest definitions from the existing quests table."""
     result = await database.execute(
         select(Quest)
         .where(Quest.is_active.is_(True))
@@ -32,6 +33,7 @@ async def submit_daily_quest(
     quest_uuid: uuid.UUID,
     quest_description: str,
 ) -> None:
+    """Persist a response using the existing user_quests table."""
     # Verify that the selected quest exists and is active.
     result = await database.execute(
         select(Quest).where(

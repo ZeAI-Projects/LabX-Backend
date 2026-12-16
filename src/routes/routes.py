@@ -1,3 +1,4 @@
+
 import uuid
 
 from fastapi import APIRouter, Depends
@@ -5,26 +6,33 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from database import get_db_session
-from src.controller.achievements_controller import get_achievements
-from src.controller.controller import get_dashboard
-from src.controller.daily_quest_controller import get_daily_quests
-from src.models.schemas import (
-    DashboardResponse,
-    DailyQuestListResponse,
-    ErrorResponse,
-)
 from src.auth import get_authenticated_user_id
+from src.controllers.achievements_controller import get_achievements
+from src.controllers.dashboard_controller import get_dashboard
+from src.controllers.daily_quest_controller import (
+    get_daily_quests,
+    submit_daily_quest,
+)
+from src.models.dashboard_schemas import DashboardResponse
+from src.models.daily_quest_schemas import (
+    DailyQuestListResponse,
+    DailyQuestCompletionRequest,
+    DailyQuestCompletionResponse,
+)
+from src.models.schemas import ErrorResponse
 
 router = APIRouter()
 
 
 @router.get("/")
-def index():
+def index() -> str:
+    """Return the existing index response."""
     return "Congratulations, it's a web app!"
 
 
 @router.get("/health")
-def health():
+def health() -> dict[str, int | str | None]:
+    """Return the existing health response."""
     return {
         "status_code": 200,
         "status_message": "healthy",
@@ -33,9 +41,16 @@ def health():
 
 
 @router.get("/achievements")
-async def achievements(database: AsyncSession = Depends(get_db_session)):
+async def achievements(
+    database: AsyncSession = Depends(get_db_session),
+) -> JSONResponse:
+    """Return all achievements using the existing response envelope."""
     return await get_achievements(database)
 
+
+# --------------------------------------------------
+# DAILY QUEST - GET
+# --------------------------------------------------
 
 @router.get(
     "/api/v1/daily-quest",
@@ -57,8 +72,46 @@ async def daily_quests(
     user_id: uuid.UUID = Depends(get_authenticated_user_id),
     database: AsyncSession = Depends(get_db_session),
 ) -> JSONResponse:
+    """List active Daily Quest choices for the authenticated founder."""
     return await get_daily_quests(database, user_id)
 
+
+# --------------------------------------------------
+# DAILY QUEST - POST
+# --------------------------------------------------
+
+@router.post(
+    "/api/v1/daily-quest",
+    response_model=DailyQuestCompletionResponse,
+    summary="Submit a daily quest response",
+    operation_id="completeDailyQuest",
+    responses={
+        400: {
+            "model": ErrorResponse,
+            "description": "Invalid or inactive quest.",
+        },
+        401: {
+            "model": ErrorResponse,
+            "description": "Authentication is required or invalid.",
+        },
+        500: {
+            "model": ErrorResponse,
+            "description": "Unexpected daily quest submission error.",
+        },
+    },
+)
+async def complete_daily_quest(
+    request: DailyQuestCompletionRequest,
+    user_id: uuid.UUID = Depends(get_authenticated_user_id),
+    database: AsyncSession = Depends(get_db_session),
+) -> JSONResponse:
+    """Submit the authenticated founder's Daily Quest answer."""
+    return await submit_daily_quest(database, user_id, request)
+
+
+# --------------------------------------------------
+# DASHBOARD
+# --------------------------------------------------
 
 @router.get(
     "/dashboard",
@@ -85,7 +138,7 @@ async def daily_quests(
         500: {
             "model": ErrorResponse,
             "description": "Unexpected Dashboard retrieval error.",
-        }
+        },
     },
 )
 async def dashboard(
@@ -106,4 +159,5 @@ async def dashboard_legacy_alias(
     roadmap_uuid: str | None = None,
     database: AsyncSession = Depends(get_db_session),
 ) -> JSONResponse:
+    """Preserve the hidden Dashboard API alias."""
     return await get_dashboard(database, user_id, roadmap_uuid)

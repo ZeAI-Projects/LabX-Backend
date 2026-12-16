@@ -1,33 +1,25 @@
-from datetime import datetime, timezone
 from uuid import UUID
 from typing import Any
 
-from sqlalchemy import and_, cast, func, select, String
+from sqlalchemy import String, and_, cast, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.models.dashboard_models import (
-    Achievement,
     Domain,
-    Event,
-    EventCategory,
-    EventFormat,
-    EventRegistration,
     FounderAssessment,
     Level,
     LevelProgress,
     Mission,
     MissionSubmission,
     ProgressStatus,
-    Quest,
     Roadmap,
     RoadmapDetail,
     Stage,
     User,
-    UserAchievement,
-    UserQuest,
     UserRole,
 )
 from src.exceptions import DashboardForbiddenError
+from src.models.achievement_model import Achievement, UserAchievement
 
 
 async def get_dashboard(
@@ -35,6 +27,7 @@ async def get_dashboard(
     user_id: UUID,
     roadmap_uuid: UUID | None = None,
 ) -> dict[str, Any] | None:
+    """Load the Dashboard data for an active Founder."""
     user_result = await database.execute(
         select(User).where(User.id == user_id, User.is_active.is_(True))
     )
@@ -218,6 +211,7 @@ async def _build_roadmap_overview(
     user_id: UUID,
     roadmaps: list[Roadmap],
 ) -> dict[str, Any]:
+    """Aggregate roadmap coverage for all active user roadmaps."""
     roadmap_ids = [roadmap.id for roadmap in roadmaps]
 
     assessment_result = await database.execute(
@@ -343,6 +337,7 @@ async def _build_roadmap_overview(
 
 
 async def _build_achievements(database: AsyncSession, user_id: UUID) -> dict[str, Any]:
+    """Aggregate earned and available achievements for the Dashboard."""
     total_result = await database.execute(
         select(func.count(Achievement.id)).where(Achievement.is_active.is_(True))
     )
@@ -391,6 +386,7 @@ async def _build_achievements(database: AsyncSession, user_id: UUID) -> dict[str
 
 
 async def _build_events(database: AsyncSession, user_id: UUID) -> dict[str, Any]:
+    """Return the existing empty event overview until lifecycle rules are defined."""
     # Blocked: the authoritative ER does not define all event lifecycle values.
     # Do not expose or filter events using an unapproved PUBLISHED assumption.
     return {"events_list": {"for_you": [], "my_events": []}}

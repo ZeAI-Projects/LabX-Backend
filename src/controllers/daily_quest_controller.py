@@ -6,12 +6,12 @@ from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.models.schemas import (
+from src.models.daily_quest_schemas import (
     DailyQuestCompletionRequest,
     DailyQuestCompletionResponse,
     DailyQuestListResponse,
 )
-from src.service import daily_quest_service
+from src.services import daily_quest_service
 from src.utils.helper_utils import utc_timestamp
 
 
@@ -19,6 +19,7 @@ async def get_daily_quests(
     database: AsyncSession,
     user_id: uuid.UUID,
 ) -> JSONResponse:
+    """Build the Daily Quest list response from service data."""
     quests: list[dict[str, Any]] = (
         await daily_quest_service.list_daily_quests(database)
     )
@@ -42,6 +43,7 @@ async def submit_daily_quest(
     user_id: uuid.UUID,
     request: DailyQuestCompletionRequest,
 ) -> JSONResponse:
+    """Submit a founder's answer and build the accepted response envelope."""
     await daily_quest_service.submit_daily_quest(
         database=database,
         user_id=user_id,
