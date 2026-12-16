@@ -1,23 +1,9 @@
 import uuid
-from datetime import date
-from decimal import Decimal
 from typing import Any
 
 from pydantic import AliasChoices, BaseModel, ConfigDict, EmailStr, Field
 
 from src.models.auth_model import UserRole
-
-
-class EmployeeResponse(BaseModel):
-    employee_id: uuid.UUID
-    first_name: str
-    last_name: str | None
-    email: str
-    salary: Decimal | None
-    joining_date: date | None
-    is_active: bool
-
-    model_config = ConfigDict(from_attributes=True)
 
 
 class LoginRequest(BaseModel):
@@ -32,6 +18,14 @@ class LoginRequest(BaseModel):
 class VerifyOtpRequest(BaseModel):
     email: EmailStr
     otp: str = Field(pattern=r"^[0-9]{1,10}$")
+
+
+class VerifyRecoverOtpRequest(BaseModel):
+    email: EmailStr
+    otp: str = Field(pattern=r"^[0-9]{1,10}$")
+    password: str = Field(min_length=1)
+
+    model_config = ConfigDict(extra="forbid")
 
 
 class SendOtpRequest(BaseModel):

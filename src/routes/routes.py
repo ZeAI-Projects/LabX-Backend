@@ -1,22 +1,16 @@
-import uuid
-
 from fastapi import APIRouter, Depends, Request, status
 from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from database import get_db_session
-from src.controllers.achievements_controller import get_achievements
 from src.controllers.auth_controller import (
     forget_password,
     login,
     refresh_token,
     register,
     send_otp,
+    verify_recover_otp,
     verify_otp,
-)
-from src.controllers.employees_controller import (
-    get_employee_detail_by_id,
-    get_employee_details,
 )
 from src.models.schemas import (
     AuthEnvelope,
@@ -27,6 +21,7 @@ from src.models.schemas import (
     SendOtpRequest,
     VerifyOtpRequest,
     VerifyOtpResponse,
+    VerifyRecoverOtpRequest,
 )
 
 router = APIRouter()
@@ -46,32 +41,6 @@ def health() -> dict[str, int | str | None]:
         "status_message": "healthy",
         "data": None,
     }
-
-
-@router.get("/achievements")
-async def achievements(
-    database: AsyncSession = Depends(get_db_session),
-) -> JSONResponse:
-    """Return the achievement list."""
-    return await get_achievements(database)
-
-
-@router.get("/employee-details", response_model=None)
-async def employee_details(
-    request: Request,
-    database: AsyncSession = Depends(get_db_session),
-) -> JSONResponse | str:
-    """Return employee details matching the request query parameters."""
-    return await get_employee_details(request, database)
-
-
-@router.get("/employee-details/{employee_id}")
-async def employee_detail_by_id(
-    employee_id: uuid.UUID,
-    database: AsyncSession = Depends(get_db_session),
-) -> JSONResponse:
-    """Return the employee identified by its UUID."""
-    return await get_employee_detail_by_id(employee_id, database)
 
 
 @router.post(
@@ -140,8 +109,36 @@ async def send_account_otp(
     },
 )
 async def forget_account_password(request: Request) -> JSONResponse:
-    """Request a password recovery email through the auth controller."""
+    """Request a password recovery OTP through the auth controller."""
     return await forget_password(request=request)
+
+
+@router.post(
+    "/verify-recover-otp",
+    response_model=AuthEnvelope,
+    openapi_extra={
+        "requestBody": {
+            "required": True,
+            "content": {
+                "application/json": {
+                    "schema": VerifyRecoverOtpRequest.model_json_schema(),
+                },
+            },
+        },
+    },
+    responses={
+        400: {"model": AuthEnvelope},
+        401: {"model": AuthEnvelope},
+        429: {"model": AuthEnvelope},
+        500: {"model": AuthEnvelope},
+    },
+)
+async def verify_recover_otp_account(
+    request: Request,
+    database: AsyncSession = Depends(get_db_session),
+) -> JSONResponse:
+    """Verify a recovery OTP and reset the password."""
+    return await verify_recover_otp(request=request, database=database)
 
 
 @router.post(

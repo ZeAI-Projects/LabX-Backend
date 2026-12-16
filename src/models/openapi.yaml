@@ -4,7 +4,7 @@ info:
   version: 1.0.0
   description: |-
     Describes the LabX APIs for authentication, dashboard, profiles, Founder Passport,
-    assessments, roadmaps, achievements, events and opportunities, chats and suggestions, the
+    assessments, roadmaps, events and opportunities, chats and suggestions, the
     leaderboard, and shared dropdown options. Tags group operations by module.
 tags:
 - name: Authentication
@@ -20,8 +20,6 @@ tags:
 - name: Events
   description: Event listings, details, registration, and save/unsave actions. All endpoints require bearer
     authorization.
-- name: Achievements
-  description: Founder achievement summary, listing, search, sorting, pagination, and details.
 - name: Profile
   description: Founder profiles, profile editing, and the signed-in founder's private Passport application.
 - name: Roadmap
@@ -33,304 +31,6 @@ tags:
 - name: Filters
   description: Filter and project options for signed-in users.
 paths:
-  /achievements:
-    get:
-      tags:
-      - Achievements
-      summary: Get achievements and KPI summary
-      description: |-
-        Return the founder's KPI summary and a page of achievements. Search by name or
-        description, filter by status or category, and use `sort`, `page`, and `limit` to control
-        the results.
-
-        Example URL: http://localhost:8000/api/v1/achievements
-      parameters:
-      - name: status
-        in: query
-        required: false
-        description: Filter achievements by status.
-        schema:
-          type: string
-          enum:
-          - Unearned
-          - Earned
-        example: Unearned
-      - name: search
-        in: query
-        required: false
-        description: Search by achievement name and description.
-        schema:
-          type: string
-        example: Event Explorer
-      - name: category
-        in: query
-        required: false
-        description: Filter achievements by category.
-        schema:
-          type: string
-          enum:
-          - Consistency
-          - Events
-          - General
-          - Missions
-          - Roadmap
-          - Social Interaction
-        example: Events
-      - name: sort
-        in: query
-        required: false
-        description: Sort achievements by the selected order.
-        schema:
-          type: string
-          enum:
-          - highest_progress
-          - name_asc
-          - recently_earned
-          - name_desc
-        example: highest_progress
-      - name: page
-        in: query
-        required: false
-        description: Page number.
-        schema:
-          type: integer
-          minimum: 1
-          default: 1
-        example: 1
-      - name: limit
-        in: query
-        required: false
-        description: Number of records per page.
-        schema:
-          type: integer
-          minimum: 1
-          default: 10
-        example: 10
-      - $ref: '#/components/parameters/Authorization'
-      responses:
-        '200':
-          description: KPI summary and achievements retrieved successfully
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/AchievementsAchievementListResponse'
-              examples:
-                unearned:
-                  summary: Unearned achievements
-                  value:
-                    status: 200
-                    msg: success
-                    data:
-                      kpi:
-                        labx_points: 1800
-                        total_earned_badges: 21
-                        total_unearned_badges: 9
-                      achievements:
-                      - achievement_uuid: 550e8400-e29b-41d4-a716-446655440003
-                        achievement_name: Event Explorer
-                        description: Learn and connect through recorded event participation.
-                        status: Unearned
-                        achievement_requirement: Attend 10 events
-                        current_progress: 3
-                        target_progress: 10
-                        progress_percentage: 30
-                        progress_unit: participation records
-                        earned_at: null
-                        category: Events
-                      pagination:
-                        page: 1
-                        limit: 10
-                        total_count: 30
-                        total_pages: 3
-                    request_id: 550e8400-e29b-41d4-a716-446655440000
-                    timestamp: '2026-12-03T10:30:00Z'
-                earned:
-                  summary: Earned achievements
-                  value:
-                    status: 200
-                    msg: success
-                    data:
-                      kpi:
-                        labx_points: 1800
-                        total_earned_badges: 21
-                        total_unearned_badges: 9
-                      achievements:
-                      - achievement_uuid: 550e8400-e29b-41d4-a716-446655440003
-                        achievement_name: Event Explorer
-                        description: Learn and connect through recorded event participation.
-                        status: Earned
-                        achievement_requirement: Attend 10 events
-                        current_progress: 10
-                        target_progress: 10
-                        progress_percentage: 100
-                        progress_unit: participation records
-                        earned_at: '2026-12-03T10:30:00Z'
-                        category: Events
-                      pagination:
-                        page: 1
-                        limit: 10
-                        total_count: 30
-                        total_pages: 3
-                    request_id: 550e8400-e29b-41d4-a716-446655440000
-                    timestamp: '2026-12-03T10:30:00Z'
-        '400':
-          description: Bad Request
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/AchievementsBadRequestResponse'
-              example:
-                status: 400
-                error: Invalid query parameters
-                request_id: 550e8400-e29b-41d4-a716-446655440000
-                timestamp: '2026-12-03T10:30:00Z'
-                message: Bad Request
-                error_code: BAD_REQUEST
-        '500':
-          description: Internal Server Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/AchievementsInternalServerErrorResponse'
-              example:
-                status: 500
-                error: An unexpected error occurred while retrieving achievements
-                request_id: 550e8400-e29b-41d4-a716-446655440000
-                timestamp: '2026-12-03T10:30:00Z'
-                message: Internal Server Error
-                error_code: INTERNAL_SERVER_ERROR
-        '401':
-          description: Unauthorized
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/AchievementsErrorResponse'
-              example:
-                status: 401
-                message: Unauthorized
-                error_code: UNAUTHORIZED
-                error: Authentication is required or the token is invalid.
-                request_id: 550e8400-e29b-41d4-a716-446655440000
-                timestamp: '2026-12-03T10:30:00Z'
-        '429':
-          description: Too Many Requests
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/AchievementsErrorResponse'
-              example:
-                status: 429
-                message: Too Many Requests
-                error_code: TOO_MANY_REQUESTS
-                error: The request rate limit has been exceeded.
-                request_id: 550e8400-e29b-41d4-a716-446655440000
-                timestamp: '2026-12-03T10:30:00Z'
-      security:
-      - bearerAuth: []
-    servers:
-    - url: http://localhost:8000/api/v1
-      description: Local Development Server
-  /achievements/{achievement_uuid}:
-    get:
-      tags:
-      - Achievements
-      summary: Get achievement by UUID
-      description: |-
-        Return the achievement identified by `achievement_uuid`, including its requirements and
-        the founder's progress toward earning it.
-
-        Example URL: http://localhost:8000/api/v1/achievements/550e8400-e29b-41d4-a716-446655440003
-      parameters:
-      - name: achievement_uuid
-        in: path
-        required: true
-        description: UUID of the achievement.
-        schema:
-          type: string
-          format: uuid
-        example: 550e8400-e29b-41d4-a716-446655440000
-      - $ref: '#/components/parameters/Authorization'
-      responses:
-        '200':
-          description: Achievement details retrieved successfully
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/AchievementsAchievementResponse'
-              example:
-                status: 200
-                msg: success
-                data:
-                  achievement_uuid: 550e8400-e29b-41d4-a716-446655440000
-                  achievement_name: Event Explorer
-                  description: Learn and connect through recorded event participation.
-                  status: Unearned
-                  achievement_requirement: Attend 10 events
-                  current_progress: 3
-                  target_progress: 10
-                  progress_percentage: 30
-                  progress_unit: participation records
-                  earned_at: null
-                  category: Events
-                request_id: 550e8400-e29b-41d4-a716-446655440000
-                timestamp: '2026-12-03T10:30:00Z'
-        '404':
-          description: Not Found
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/AchievementsNotFoundResponse'
-              example:
-                status: 404
-                error: Achievement not found
-                request_id: 550e8400-e29b-41d4-a716-446655440000
-                timestamp: '2026-12-03T10:30:00Z'
-                message: Not Found
-                error_code: NOT_FOUND
-        '500':
-          description: Internal Server Error
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/AchievementsInternalServerErrorResponse'
-              example:
-                status: 500
-                error: An unexpected error occurred while retrieving achievement details
-                request_id: 550e8400-e29b-41d4-a716-446655440000
-                timestamp: '2026-12-03T10:30:00Z'
-                message: Internal Server Error
-                error_code: INTERNAL_SERVER_ERROR
-        '401':
-          description: Unauthorized
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/AchievementsErrorResponse'
-              example:
-                status: 401
-                message: Unauthorized
-                error_code: UNAUTHORIZED
-                error: Authentication is required or the token is invalid.
-                request_id: 550e8400-e29b-41d4-a716-446655440000
-                timestamp: '2026-12-03T10:30:00Z'
-        '429':
-          description: Too Many Requests
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/AchievementsErrorResponse'
-              example:
-                status: 429
-                message: Too Many Requests
-                error_code: TOO_MANY_REQUESTS
-                error: The request rate limit has been exceeded.
-                request_id: 550e8400-e29b-41d4-a716-446655440000
-                timestamp: '2026-12-03T10:30:00Z'
-      security:
-      - bearerAuth: []
-    servers:
-    - url: http://localhost:8000/api/v1
-      description: Local Development Server
   /profiles:
     servers:
     - url: http://localhost:8000/api/v1
@@ -2081,11 +1781,11 @@ paths:
     post:
       tags:
       - Authentication
-      summary: Request a password recovery email
+      summary: Send a password recovery OTP
       operationId: forgetPassword
       description: |-
-        Request a password recovery email for the account. Supabase Authentication sends the
-        recovery instructions to the supplied email address.
+        Request a recovery email for the account. For OTP verification, configure the Supabase
+        Recovery email template to include the OTP token ({{ .Token }}).
 
         Example URL: http://localhost:8000/forget-password
       requestBody:
@@ -2185,6 +1885,47 @@ paths:
                 data: {}
                 request_id: 550e8400-e29b-41d4-a716-446655440000
                 timestamp: '2026-12-10T04:31:00Z'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /verify-recover-otp:
+    post:
+      tags:
+      - Authentication
+      summary: Verify recovery OTP and reset password
+      operationId: verifyRecoverOtp
+      description: |-
+        Verify the recovery OTP with Supabase and update the password using the returned
+        recovery session internally. The Supabase access token is not returned. On success,
+        local OTP fields are cleared and the local verification flag is reset as specified.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VerifyRecoverOtpRequest'
+            example:
+              email: user@example.com
+              otp: '123456'
+              password: new-secure-password
+      responses:
+        '200':
+          description: Password recovery successful
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+              example:
+                status: 200
+                message: Password recovery successful
+                data: {}
+                request_id: 550e8400-e29b-41d4-a716-446655440000
+                timestamp: '2026-12-16T04:35:00Z'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -3746,20 +3487,6 @@ components:
           data:
             type: object
             additionalProperties: true
-    ResetPasswordRequest:
-      type: object
-      required:
-      - email
-      - reset_token
-      - new_password_hash
-      properties:
-        email:
-          type: string
-          format: email
-        reset_token:
-          type: string
-        new_password_hash:
-          type: string
     RefreshTokenData:
       type: object
       required:
@@ -3808,6 +3535,27 @@ components:
           format: email
           example: user@example.com
       additionalProperties: false
+    VerifyRecoverOtpRequest:
+      type: object
+      required:
+      - email
+      - otp
+      - password
+      properties:
+        email:
+          type: string
+          format: email
+          example: user@example.com
+        otp:
+          type: string
+          pattern: '^[0-9]{1,10}$'
+          example: '123456'
+        password:
+          type: string
+          minLength: 1
+          description: The new password, subject to the Supabase project's password policy.
+          example: new-secure-password
+      additionalProperties: false
     SendOtpRequest:
       type: object
       required:
@@ -3831,363 +3579,6 @@ components:
           type: string
           pattern: '^[0-9]{1,10}$'
           example: '123456'
-    AchievementsAchievementListResponse:
-      type: object
-      required:
-      - status
-      - msg
-      - data
-      - request_id
-      - timestamp
-      properties:
-        status:
-          type: integer
-          example: 200
-        msg:
-          type: string
-          example: success
-        data:
-          type: object
-          required:
-          - kpi
-          - achievements
-          - pagination
-          properties:
-            kpi:
-              $ref: '#/components/schemas/AchievementsAchievementKPI'
-            achievements:
-              type: array
-              items:
-                $ref: '#/components/schemas/AchievementsAchievementListItem'
-            pagination:
-              $ref: '#/components/schemas/AchievementsPagination'
-        request_id:
-          type: string
-          format: uuid
-          description: Unique identifier for tracking the API request.
-          example: 550e8400-e29b-41d4-a716-446655440000
-        timestamp:
-          type: string
-          format: date-time
-          description: API response timestamp in UTC.
-          example: '2026-12-03T10:30:00Z'
-    AchievementsAchievementResponse:
-      type: object
-      required:
-      - status
-      - msg
-      - data
-      - request_id
-      - timestamp
-      properties:
-        status:
-          type: integer
-          example: 200
-        msg:
-          type: string
-          example: success
-        data:
-          $ref: '#/components/schemas/AchievementsAchievementDetail'
-        request_id:
-          type: string
-          format: uuid
-          example: 550e8400-e29b-41d4-a716-446655440000
-        timestamp:
-          type: string
-          format: date-time
-          example: '2026-12-03T10:30:00Z'
-    AchievementsAchievementKPI:
-      type: object
-      required:
-      - labx_points
-      - total_earned_badges
-      - total_unearned_badges
-      properties:
-        labx_points:
-          type: integer
-          example: 1800
-        total_earned_badges:
-          type: integer
-          example: 21
-        total_unearned_badges:
-          type: integer
-          example: 9
-    AchievementsAchievementListItem:
-      type: object
-      required:
-      - achievement_uuid
-      - achievement_name
-      - description
-      - status
-      - achievement_requirement
-      - current_progress
-      - target_progress
-      - progress_percentage
-      - progress_unit
-      - earned_at
-      properties:
-        achievement_uuid:
-          type: string
-          format: uuid
-          description: Unique achievement identifier.
-          example: 550e8400-e29b-41d4-a716-446655440003
-        achievement_name:
-          type: string
-          example: Event Explorer
-        description:
-          type: string
-          example: Learn and connect through recorded event participation.
-        status:
-          type: string
-          enum:
-          - Unearned
-          - Earned
-          example: Unearned
-        achievement_requirement:
-          type: string
-          description: Requirement to earn the achievement.
-          example: Attend 10 events
-        current_progress:
-          type: number
-          format: float
-          example: 3
-        target_progress:
-          type: number
-          format: float
-          example: 10
-        progress_percentage:
-          type: number
-          format: float
-          minimum: 0
-          maximum: 100
-          example: 30
-        progress_unit:
-          type: string
-          example: participation records
-        earned_at:
-          type: string
-          format: date-time
-          nullable: true
-          example: null
-        category:
-          type: string
-          description: Category assigned to the achievement.
-          enum:
-          - Consistency
-          - Events
-          - General
-          - Missions
-          - Roadmap
-          - Social Interaction
-          example: Events
-    AchievementsAchievementDetail:
-      type: object
-      required:
-      - achievement_uuid
-      - achievement_name
-      - description
-      - status
-      - achievement_requirement
-      - current_progress
-      - target_progress
-      - progress_percentage
-      - progress_unit
-      - earned_at
-      properties:
-        achievement_uuid:
-          type: string
-          format: uuid
-          description: Unique achievement identifier.
-          example: 550e8400-e29b-41d4-a716-446655440000
-        achievement_name:
-          type: string
-          example: Event Explorer
-        description:
-          type: string
-          example: Learn and connect through recorded event participation.
-        status:
-          type: string
-          enum:
-          - Unearned
-          - Earned
-          example: Unearned
-        achievement_requirement:
-          type: string
-          description: Requirement to earn the achievement.
-          example: Attend 10 events
-        current_progress:
-          type: number
-          format: float
-          example: 3
-        target_progress:
-          type: number
-          format: float
-          example: 10
-        progress_percentage:
-          type: number
-          format: float
-          minimum: 0
-          maximum: 100
-          example: 30
-        progress_unit:
-          type: string
-          example: participation records
-        earned_at:
-          type: string
-          format: date-time
-          nullable: true
-          example: null
-        category:
-          type: string
-          description: Category assigned to the achievement.
-          enum:
-          - Consistency
-          - Events
-          - General
-          - Missions
-          - Roadmap
-          - Social Interaction
-          example: Events
-    AchievementsPagination:
-      type: object
-      required:
-      - page
-      - limit
-      - total_count
-      - total_pages
-      properties:
-        page:
-          type: integer
-          example: 1
-        limit:
-          type: integer
-          example: 10
-        total_count:
-          type: integer
-          example: 30
-        total_pages:
-          type: integer
-          example: 3
-    AchievementsBadRequestResponse:
-      type: object
-      required:
-      - status
-      - message
-      - error
-      - request_id
-      - timestamp
-      - error_code
-      properties:
-        status:
-          type: integer
-          example: 400
-        error:
-          type: string
-          example: Invalid query parameters
-        request_id:
-          type: string
-          format: uuid
-          example: 550e8400-e29b-41d4-a716-446655440000
-        timestamp:
-          type: string
-          format: date-time
-          example: '2026-12-03T10:30:00Z'
-        message:
-          type: string
-          example: Bad Request
-        error_code:
-          type: string
-          example: BAD_REQUEST
-    AchievementsNotFoundResponse:
-      type: object
-      required:
-      - status
-      - message
-      - error
-      - request_id
-      - timestamp
-      - error_code
-      properties:
-        status:
-          type: integer
-          example: 404
-        error:
-          type: string
-          example: Achievement not found
-        request_id:
-          type: string
-          format: uuid
-          example: 550e8400-e29b-41d4-a716-446655440000
-        timestamp:
-          type: string
-          format: date-time
-          example: '2026-12-03T10:30:00Z'
-        message:
-          type: string
-          example: Not Found
-        error_code:
-          type: string
-          example: NOT_FOUND
-    AchievementsInternalServerErrorResponse:
-      type: object
-      required:
-      - status
-      - message
-      - error
-      - request_id
-      - timestamp
-      - error_code
-      properties:
-        status:
-          type: integer
-          example: 500
-        error:
-          type: string
-          example: An unexpected error occurred
-        request_id:
-          type: string
-          format: uuid
-          example: 550e8400-e29b-41d4-a716-446655440000
-        timestamp:
-          type: string
-          format: date-time
-          example: '2026-12-03T10:30:00Z'
-        message:
-          type: string
-          example: Internal Server Error
-        error_code:
-          type: string
-          example: INTERNAL_SERVER_ERROR
-    AchievementsErrorResponse:
-      type: object
-      required:
-      - status
-      - message
-      - error_code
-      - error
-      - request_id
-      - timestamp
-      properties:
-        status:
-          type: integer
-          example: 401
-        message:
-          type: string
-          example: Unauthorized
-        error_code:
-          type: string
-          example: UNAUTHORIZED
-        error:
-          type: string
-          example: Authentication is required or the token is invalid.
-        request_id:
-          type: string
-          format: uuid
-          example: 550e8400-e29b-41d4-a716-446655440000
-        timestamp:
-          type: string
-          format: date-time
-          example: '2026-12-03T10:30:00Z'
     EventsResponseMetadata:
       type: object
       required:
@@ -6826,7 +6217,7 @@ components:
         achievement_id:
           type: string
           format: uuid
-          description: Database achievement UUID used by GET /achievements/{achievement_uuid}.
+          description: Database achievement UUID.
         achievement_name:
           type: string
         description:

@@ -12,9 +12,10 @@ from src.models.schemas import (
     LoginRequest,
     SendOtpRequest,
     VerifyOtpRequest,
+    VerifyRecoverOtpRequest,
 )
 from src.service import auth_service
-from src.utils.helper_utils import send_auth_response
+from src.utils.helper_utils import send_auth_response, verify_jwt
 from src.validators.auth_validations import validate_registration
 
 logger = logging.getLogger(__name__)
@@ -252,7 +253,7 @@ async def send_otp(
 
 
 async def forget_password(request: Request) -> JSONResponse:
-    """Request a password recovery email and return a consistent response."""
+    """Request a password recovery OTP and return a consistent response."""
     try:
         request_payload, parse_error = await read_json_body(request)
         if parse_error is not None:
@@ -300,6 +301,80 @@ async def forget_password(request: Request) -> JSONResponse:
             "Internal server error",
             data=None,
             error="Password recovery request failed",
+        )
+
+
+async def verify_recover_otp(
+    request: Request,
+    database: AsyncSession,
+) -> JSONResponse:
+    """Verify a recovery OTP and reset the password without returning a token."""
+    try:
+        request_payload, parse_error = await read_json_body(request)
+        if parse_error is not None:
+            return send_auth_response(
+                status.HTTP_400_BAD_REQUEST,
+                "Bad request",
+                data=None,
+                error=parse_error,
+            )
+        payload, validation_error = validate_request_model(
+            request_payload,
+            VerifyRecoverOtpRequest,
+        )
+        if payload is None:
+            return send_auth_response(
+                status.HTTP_400_BAD_REQUEST,
+                "Bad request",
+                data=None,
+                error=validation_error,
+            )
+        await auth_service.verify_recover_otp(
+            database,
+            email=str(payload.email),
+            otp=payload.otp,
+            password=payload.password,
+        )
+        return send_auth_response(
+            status.HTTP_200_OK,
+            "Password recovery successful",
+            data={},
+        )
+    except ValueError as exc:
+        logger.warning("Password recovery rejected: %s", exc)
+        return send_auth_response(
+            status.HTTP_401_UNAUTHORIZED,
+            "Unauthorized",
+            data=None,
+            error=str(exc),
+        )
+    except auth_service.SupabaseAuthError as exc:
+        logger.warning("Supabase password recovery failed: %s", exc.message)
+        if exc.status_code == status.HTTP_429_TOO_MANY_REQUESTS:
+            status_code = status.HTTP_429_TOO_MANY_REQUESTS
+        elif exc.status_code in (
+            status.HTTP_400_BAD_REQUEST,
+            status.HTTP_401_UNAUTHORIZED,
+            status.HTTP_403_FORBIDDEN,
+        ):
+            status_code = status.HTTP_401_UNAUTHORIZED
+        elif exc.status_code < status.HTTP_500_INTERNAL_SERVER_ERROR:
+            status_code = status.HTTP_400_BAD_REQUEST
+        else:
+            status_code = status.HTTP_500_INTERNAL_SERVER_ERROR
+        return send_auth_response(
+            status_code,
+            "Password recovery failed",
+            data=None,
+            error=exc.message,
+        )
+    except Exception:
+        logger.exception("Unexpected error during password recovery")
+        return send_auth_response(
+            status.HTTP_500_INTERNAL_SERVER_ERROR,
+            "Internal server error",
+            data=None,
+            error="Password recovery failed",
         )
 
 
@@ -393,9 +468,12 @@ async def refresh_token(
                 data=None,
                 error="A Bearer refresh token is required",
             )
+        claims = verify_jwt(refresh_token_value)
+        if claims.get("token_type") != "refresh":
+            raise ValueError("Invalid token type")
         data = await auth_service.refresh_token(
             database,
-            refresh_token_value=refresh_token_value,
+            claims=claims,
         )
         return send_auth_response(
             status.HTTP_200_OK,

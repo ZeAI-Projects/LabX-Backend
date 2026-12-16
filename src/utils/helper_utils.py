@@ -195,8 +195,8 @@ def get_jwt(
     )
 
 
-def decode_jwt(token: str, expected_token_type: str) -> dict[str, Any]:
-    """Decode a signed JWT and verify its token type and expiration."""
+def verify_jwt(token: str) -> dict[str, Any]:
+    """Decode an application JWT and validate its signature, expiry, and type."""
     settings = get_settings()
     try:
         claims = jwt.decode(
@@ -207,7 +207,7 @@ def decode_jwt(token: str, expected_token_type: str) -> dict[str, Any]:
     except jwt.InvalidTokenError as exc:
         raise ValueError("Invalid or expired token") from exc
 
-    if claims.get("token_type") != expected_token_type:
+    if claims.get("token_type") not in {"access", "refresh"}:
         raise ValueError("Invalid token type")
     return claims
 

@@ -8,7 +8,6 @@ from src.models.auth_model import User, UserRole
 from src.repository import auth_repository
 from src.utils.helper_utils import (
     SupabaseAuthError,
-    decode_jwt,
     generate_unique_username,
     session_tokens,
     supabase_request,
@@ -78,8 +77,6 @@ async def send_otp(
             raise ValueError("User not found")
         if not user.is_active:
             raise ValueError("User account is inactive")
-        if user.is_verified:
-            raise ValueError("Email address is already verified")
         await supabase_request(
             "POST",
             "/auth/v1/resend",
@@ -104,6 +101,53 @@ async def forget_password(*, email: str) -> None:
         raise
     except Exception:
         logger.exception("Password recovery request failed")
+        raise
+
+
+async def verify_recover_otp(
+    database: AsyncSession,
+    *,
+    email: str,
+    otp: str,
+    password: str,
+) -> None:
+    """Verify a recovery OTP and update the password in the same request."""
+    try:
+        user = await auth_repository.get_user_by_email(database, email)
+        if user is None:
+            raise ValueError("User not found")
+        if not user.is_active:
+            raise ValueError("User account is inactive")
+
+        response = await supabase_request(
+            "POST",
+            "/auth/v1/verify",
+            json={"email": email, "token": otp, "type": "recovery"},
+        )
+        access_token = response.get("access_token")
+        if not isinstance(access_token, str) or not access_token:
+            raise SupabaseAuthError(
+                502,
+                "Supabase recovery verification did not return an access token",
+            )
+        await supabase_request(
+            "PUT",
+            "/auth/v1/user",
+            json={"password": password},
+            authorization=f"Bearer {access_token}",
+        )
+        updated_user = await auth_repository.clear_password_recovery_state(
+            database,
+            email=email,
+        )
+        if updated_user is None:
+            raise RuntimeError("User not found after password recovery")
+    except SupabaseAuthError:
+        raise
+    except ValueError:
+        raise
+    except Exception:
+        logger.exception("Password recovery failed")
         raise
 
 
@@ -173,14 +217,12 @@ async def login(
 async def refresh_token(
     database: AsyncSession,
     *,
-    refresh_token_value: str,
+    claims: dict[str, Any],
 ) -> dict[str, Any]:
-    """Validate an app refresh token and issue a new token pair."""
+    """Validate refresh-token claims and issue a new application token pair."""
     try:
-        claims = decode_jwt(
-            refresh_token_value,
-            expected_token_type="refresh",
-        )
+        if claims.get("token_type") != "refresh":
+            raise ValueError("Invalid token type")
         try:
             user_id = uuid.UUID(str(claims["user_id"]))
         except (KeyError, ValueError, TypeError) as exc:

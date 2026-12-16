@@ -13,8 +13,8 @@ from src.utils.helper_utils import send_error_response
 logger = logging.getLogger(__name__)
 
 app = FastAPI(
-    title="LabX Achievements API",
-version="1.0.0",
+    title="LabX API",
+    version="1.0.0",
 )
 app.include_router(router, prefix="/api/v1")
 
@@ -78,4 +78,4 @@ app.openapi = custom_openapi
 
 
 if __name__ == "__main__":
-    uvicorn.run("main:app", host="0.0.0.0", port=8000, reload=True)
+    uvicorn.run("main:app", host="0.0.0.0", port=8080, reload=True)
