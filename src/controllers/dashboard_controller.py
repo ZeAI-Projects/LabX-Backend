@@ -1,10 +1,12 @@
+
 import logging
 import uuid
 from typing import Any
 
-from fastapi import status as http_status
+from fastapi import Request, status as http_status
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse
+from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.exceptions import (
@@ -12,13 +14,17 @@ from src.exceptions import (
     DashboardForbiddenError,
     DashboardRepositoryError,
 )
-from src.models.dashboard_schemas import DashboardDashboardData
+from src.models.dashboard_schemas import (
+    DashboardDashboardData,
+    DashboardRequest,
+)
 from src.services import dashboard_service
 from src.utils.helper_utils import send_api_error_response, utc_timestamp
 
 
 logger = logging.getLogger(__name__)
-MOCK_USER_ID = uuid.UUID("8e8f55d4-0f9c-4b79-86ea-0f59a4b99ded")
+
+MOCK_USER_ID = uuid.UUID("31b3e1f7-b781-49d9-9139-8bc18d336eaa")
 
 
 def _success_response(status_code: int, data: object) -> JSONResponse:
@@ -49,27 +55,34 @@ def _error_response(
 
 
 async def get_dashboard(
+    request: Request,
     database: AsyncSession,
-    roadmap_uuid: str | None = None,
 ) -> JSONResponse:
     """Validate Dashboard inputs and return the Dashboard response."""
+
     try:
-        selected_roadmap: uuid.UUID | None = None
+        # Extract query parameters from the request.
+        query_params = dict(request.query_params)
 
-        if roadmap_uuid is not None:
-            try:
-                selected_roadmap = uuid.UUID(roadmap_uuid)
-            except (ValueError, AttributeError, TypeError):
-                return _error_response(
-                    http_status.HTTP_400_BAD_REQUEST,
-                    "Bad Request",
-                    "roadmap_uuid must be a valid UUID",
-                )
+        # Validate the extracted request payload.
+        try:
+            validated_request = DashboardRequest.model_validate(
+                query_params
+            )
+        except ValidationError as exc:
+            return _error_response(
+                http_status.HTTP_400_BAD_REQUEST,
+                "Bad Request",
+                str(exc.errors()),
+            )
 
-        dashboard: dict[str, Any] | None = await dashboard_service.get_dashboard(
-            database,
-            MOCK_USER_ID,
-            selected_roadmap,
+        # Retrieve Dashboard data using the configured mock user.
+        dashboard: dict[str, Any] | None = (
+            await dashboard_service.get_dashboard(
+                database,
+                MOCK_USER_ID,
+                validated_request.roadmap_uuid,
+            )
         )
 
         if dashboard is None:
@@ -78,19 +91,26 @@ async def get_dashboard(
                 "Not Found",
                 (
                     "No dashboard data was found for the supplied roadmap_uuid"
-                    if selected_roadmap is not None
+                    if validated_request.roadmap_uuid is not None
                     else "No dashboard data was found for the configured user"
                 ),
             )
 
-        validated_data = DashboardDashboardData.model_validate(dashboard)
+        # Validate the Dashboard response.
+        validated_data = DashboardDashboardData.model_validate(
+            dashboard
+        )
+
         return _success_response(
             http_status.HTTP_200_OK,
             validated_data,
         )
 
     except DashboardForbiddenError:
-        logger.warning("Dashboard access denied for configured user %s", MOCK_USER_ID)
+        logger.warning(
+            "Dashboard access denied for configured user %s",
+            MOCK_USER_ID,
+        )
         return _error_response(
             http_status.HTTP_403_FORBIDDEN,
             "Forbidden",
@@ -98,7 +118,9 @@ async def get_dashboard(
         )
 
     except DashboardConnectivityError:
-        logger.exception("Dashboard database endpoint is unreachable")
+        logger.exception(
+            "Dashboard database endpoint is unreachable"
+        )
         return _error_response(
             http_status.HTTP_503_SERVICE_UNAVAILABLE,
             "Service Unavailable",
@@ -106,7 +128,9 @@ async def get_dashboard(
         )
 
     except DashboardRepositoryError:
-        logger.exception("Dashboard repository operation failed")
+        logger.exception(
+            "Dashboard repository operation failed"
+        )
         return _error_response(
             http_status.HTTP_500_INTERNAL_SERVER_ERROR,
             "Internal Server Error",
@@ -114,7 +138,9 @@ async def get_dashboard(
         )
 
     except Exception:
-        logger.exception("Unexpected error while retrieving Dashboard")
+        logger.exception(
+            "Unexpected error while retrieving Dashboard"
+        )
         return _error_response(
             http_status.HTTP_500_INTERNAL_SERVER_ERROR,
             "Internal Server Error",

@@ -59,3 +59,27 @@ def send_api_error_response(
             "timestamp": utc_timestamp(),
         },
     )
+
+def send_error_response(
+    status_code: int,
+    message: str,
+    error: str,
+    error_code: str | None = None,
+) -> JSONResponse:
+    """Build the standardized response for unexpected API errors."""
+
+    response = {
+        "status": status_code,
+        "message": message,
+        "error": error,
+        "request_id": str(uuid.uuid4()),
+        "timestamp": utc_timestamp(),
+    }
+
+    if error_code is not None:
+        response["error_code"] = error_code
+
+    return JSONResponse(
+        status_code=status_code,
+        content=response,
+    )

@@ -1,7 +1,5 @@
 
-import uuid
-
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from database import get_db_session
@@ -47,10 +45,13 @@ def health():
     response_model=DashboardResponse,
 )
 async def dashboard(
-    roadmap_uuid: str | None = None,
+    request: Request,
     database: AsyncSession = Depends(get_db_session),
 ):
-    return await get_dashboard(database, roadmap_uuid)
+    return await get_dashboard(
+        request=request,
+        database=database,
+    )
 
 
 # --------------------------------------------------
