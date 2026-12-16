@@ -3390,7 +3390,7 @@ paths:
       description: |-
         Return the signed-in founder's available choices for the dashboard roadmap, project selectors, Roadmap collection filters, Leaderboard, Events, and Achievements. The dashboard labels its project picker 'Select roadmap' and uses project IDs. Data-backed lists are empty when no eligible records exist; fixed status, sort, and mode choices remain available. The interface supplies its own clear or all selection. Calendar dates and search text are entered by the user and sent to the corresponding listing operation.
 
-        Optional scope, domain, and stage query parameters limit only the available leaderboard levels. The other option lists always describe their full permitted choices. Project collection domains use domain names. Leaderboard domains use the IDs in data.leaderboard.domains. Roadmap/project/founder options are restricted to active owned or joined roadmaps in active domains. Sent-request options are empty because ER 1.13 has no sent join-request relation. Event locations use exact venue values from visible published events; ER 1.13 has no separate city field.
+        Optional scope, domain, and stage query parameters limit only the available leaderboard levels. Both domain lists return the complete active catalog independently of user or assessment. Project collection domains use domain names. Leaderboard domains use the IDs in data.leaderboard.domains. Roadmap/project/founder options require user_uuid and are restricted to that founder's active owned or joined roadmaps in active domains; they are empty when user_uuid is omitted. Sent-request options are empty because ER 1.13 has no sent join-request relation. Event locations use exact venue values from visible published events; ER 1.13 has no separate city field.
         Deployments explicitly configured for the legacy event schema derive category choices from visible published events.event_category values and return configured Online, In person, and Hybrid format choices. The response shape is identical. With no visible events, legacy categories and locations are empty. The default ER 1.13 mode reads the normalized catalogs.
         Example URL: {base_url}/api/v1/filter
       operationId: getFilterOptions
@@ -3399,7 +3399,7 @@ paths:
       - name: user_uuid
         in: query
         required: false
-        description: UUID of the signed-in founder. It must match the bearer-authenticated user.
+        description: Optional roadmap selector. Must match the authenticated founder. Omit it to return empty roadmap, project, founder, and joined-member-status lists without a roadmap lookup.
         schema:
           type: string
           format: uuid
@@ -3416,8 +3416,8 @@ paths:
       - name: domain
         in: query
         required: false
-        description: In either scope, repeat this parameter to select eligible leaderboard domain UUIDs.
-          Omitting it uses every domain in global scope and the founder's eligible domains in domain scope.
+        description: In either scope, repeat this parameter to select existing active domain catalog UUIDs.
+          Omitting it uses every active domain in either scope, independently of the user's roadmaps or assessment.
         style: form
         explode: true
         schema:
@@ -3459,7 +3459,7 @@ paths:
                       $ref: '#/components/schemas/FilterOptionsData'
               examples:
                 founderOptions:
-                  summary: Example choices for a founder with one assessed project
+                  summary: Example choices with user_uuid selecting a founder with one project
                   value:
                     status: success
                     message: Filter options retrieved successfully.
@@ -8054,7 +8054,7 @@ components:
       properties:
         roadmap:
           type: array
-          description: Roadmaps accessible to the signed-in user.
+          description: Active owned or joined roadmaps for user_uuid; empty when user_uuid is omitted.
           items:
             type: object
             required: [roadmap_uuid, roadmap_name]
@@ -8071,7 +8071,7 @@ components:
             $ref: '#/components/schemas/FilterStatusOption'
         domains:
           type: array
-          description: Distinct active domains from the signed-in user's active owned or joined roadmaps.
+          description: Complete active domain catalog, sorted by name then ID, independently of user and roadmap ownership.
           items:
             type: object
             required: [id, domain_name]
@@ -8083,12 +8083,12 @@ components:
                 type: string
         joined_member_status:
           type: array
-          description: Approved when the caller has active roadmap membership; otherwise empty. ER 1.13 has no pending membership state.
+          description: Approved when user_uuid is supplied and has active roadmap membership; otherwise empty. ER 1.13 has no pending membership state.
           items:
             $ref: '#/components/schemas/FilterStatusOption'
         projects:
           type: array
-          description: Roadmap projects available for filtering.
+          description: Roadmap projects available for the selected user_uuid; empty when user_uuid is omitted.
           items:
             type: object
             required: [uuid, roadmap_name]
@@ -8112,7 +8112,7 @@ components:
                 type: string
         founders:
           type: array
-          description: Founder choices visible to the signed-in user.
+          description: Owners of roadmaps accessible to the selected user_uuid; empty when user_uuid is omitted.
           items:
             type: object
             required: [uuid, full_name]
@@ -8238,8 +8238,8 @@ components:
                 $ref: '#/components/schemas/GeneralFilterOption'
             domains:
               type: array
-              description: Multiple choices. Each value is a domain ID accepted by GET /leaderboard. Both
-                scopes offer domains associated with the founder's assessed roadmaps.
+              description: Complete active domain catalog in either scope, independently of user and assessment.
+                The separate GET /leaderboard listing still enforces its own assessed-domain eligibility rules.
               items:
                 $ref: '#/components/schemas/LeaderboardDomainFilterOption'
             stages:

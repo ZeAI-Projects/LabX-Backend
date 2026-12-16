@@ -12,16 +12,17 @@ screenshots. [Screenshot notes](filter-api-requirements.md) preserve the evidenc
 
 | Query parameter | Behavior |
 | --- | --- |
-| `user_uuid` | Optional; must match the authenticated founder. Never selects another account. |
+| `user_uuid` | Optional roadmap selector; must match the authenticated founder. Omit it to return empty roadmap/project/founder lists without querying roadmaps. |
 | `leaderboard_scope` | `global` (default) or `domain`. |
-| `domain` | Repeat for multiple eligible domain UUIDs. Applies in either scope. |
+| `domain` | Repeat for multiple existing active domain UUIDs. Applies in either scope, independently of user or roadmap ownership. |
 | `stage` | Optional Discover, Validate, Build, Launch, or Grow. |
 
 ```text
 GET /api/v1/filter
+GET /api/v1/filter?user_uuid=<authenticated-founder-uuid>
 GET /api/v1/filter?leaderboard_scope=domain
 GET /api/v1/filter?leaderboard_scope=domain&stage=Build
-GET /api/v1/filter?domain=<eligible-uuid>&domain=<another-eligible-uuid>
+GET /api/v1/filter?domain=<active-domain-uuid>&domain=<another-active-domain-uuid>
 ```
 
 Success uses `status: "success"`, message, data, request_id, and a UTC timestamp.
@@ -32,24 +33,33 @@ corresponding listing filter when selected. Search text and calendar dates are
 listing inputs, not values returned by this endpoint.
 
 Malformed UUIDs, unknown parameters, repeated scalar parameters, duplicate domain
-IDs, ineligible domains, and mismatched user_uuid return 400. Missing/invalid
+IDs, nonexistent/inactive domains, and mismatched user_uuid return 400. Missing/invalid
 authentication and unknown, inactive, or non-founder accounts return 401. Database
 or authentication-provider outages return a sanitized 500, never an empty success.
 Error bodies use the contract's structured `error.code` and `error.details` fields.
+
+The route resolves authentication and the database session, then calls the controller
+with named arguments, following the `feature-authentication` route pattern. The
+controller parses and validates the query payload with `FilterQuery` before calling
+the service. It also checks the optional user selector against the authenticated
+identity. The service validates domain existence against
+one catalog read, reused for both domain response lists and leaderboard choices.
+Event and leaderboard option builders are reusable service functions. Queries on
+the shared database session run sequentially.
 
 ## Data sources and boundaries
 
 | Response group | Source / rule |
 | --- | --- |
-| `roadmap`, `projects` | Active owned or actively joined roadmaps, with active founder owners and active domains. |
-| `domains` | Distinct domains of those accessible roadmaps, sorted by name. Project listing requests use domain names. |
-| `founders` | Distinct owners of accessible roadmaps; no account directory is exposed. |
+| `roadmap`, `projects` | With `user_uuid`: active owned or actively joined roadmaps, with active founder owners and active domains. Without it: empty lists, with no roadmap lookup. |
+| `domains` | All active domain catalog entries, sorted by name then ID, including domains without any roadmap. No user lookup or assessment restriction determines this list. |
+| `founders` | Distinct owners of the selected user's accessible roadmaps; empty without `user_uuid`. |
 | `role` | Active `member_types`, using existing UUIDs. |
 | `my_roadmap_status` | The five configured screenshot choices, in screen order. |
-| `joined_member_status` | Approved when an active membership exists, otherwise empty. |
+| `joined_member_status` | Approved when `user_uuid` is supplied and an active membership exists, otherwise empty. |
 | `sent_request_status` | Empty: ER 1.13 has no sent join-request relation. |
 | `stages`, `levels` | Complete active catalogs; levels with inactive stages are excluded. UUIDs are preserved. |
-| `leaderboard.domains` | Active owned domains only when the caller's assessment is completed, matching the existing leaderboard. |
+| `leaderboard.domains` | The same complete active domain catalog, using value/label fields. |
 | `leaderboard.stages` | Active catalog stages whose names are accepted by the leaderboard query. |
 | `leaderboard.levels` | Distinct ascending current roadmap levels in the chosen population/stage. |
 | `events.categories`, `events.formats` | ER mode: active catalogs ordered by display_order. Legacy mode: visible event_category values and configured format choices. |
@@ -63,8 +73,13 @@ in-progress before completed, then highest stage/level within each roadmap.
 Locked/inactive progression and inactive founders/domains/roadmaps are excluded.
 All matching current roadmap levels remain selectable, including another roadmap
 of the same founder: choosing a level can change their displayed roadmap. Empty
-domain scope returns no levels; global scope may contain levels even if the caller
-has no roadmap. No fixed maximum of five levels or fifteen domains is imposed.
+catalog returns no levels. With no explicit domain selection, both scopes use
+the active domain catalog, regardless of the caller's roadmaps or assessment.
+No fixed maximum of five levels or fifteen domains is imposed.
+
+These are catalog options. The separate `GET /api/v1/leaderboard` listing still
+enforces its existing assessed-domain eligibility rules; returning a domain here
+does not change that listing's access policy.
 
 Event location visibility includes unscoped events, active public guild events,
 and private guild events for approved active non-removed members. Draft/inactive
@@ -105,8 +120,10 @@ contains no token.
 If the response is 401, authentication has not succeeded; the API correctly
 returns an error envelope without `data`. The collection reports the authentication
 failure and skips success-data assertions, avoiding cascading undefined-field
-errors. Negative query cases also need authentication, except that repeated
-scalar parameters are rejected by the route before dependencies run.
+errors. After authentication, query shape errors (including malformed UUIDs and
+repeated scalar parameters) are rejected inside the controller before the filter
+service performs data lookups. Domain existence and user matching checks also
+require an authenticated request.
 
 Only when the server is already configured with `APP_ENV=development` or `test`,
 `AUTH_ENABLED=false`, and an existing `DEV_USER_ID`/`DEV_USER_EMAIL` should you

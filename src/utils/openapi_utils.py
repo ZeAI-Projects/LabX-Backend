@@ -2,6 +2,7 @@
 
 from fastapi import FastAPI
 from fastapi.openapi.utils import get_openapi
+from pydantic import BaseModel
 
 from config import get_settings
 from src.models.common_schemas import ErrorResponse
@@ -9,6 +10,21 @@ from src.models.passport_schemas import FounderPassportApplicationRequest
 from src.models.profile_schemas import ProfileMultipartRequest, ProfileUpdateRequest
 
 API_ERRORS = {status: {"model": ErrorResponse} for status in (400, 401, 403, 404, 409, 413, 422, 500, 503)}
+
+
+def query_parameters(model: type[BaseModel]) -> list[dict]:
+    """Document scalar/list query fields validated manually by a controller."""
+    schema = model.model_json_schema()
+    return [
+        {
+            "name": name,
+            "in": "query",
+            "required": name in schema.get("required", []),
+            "description": field.get("description", ""),
+            "schema": field,
+        }
+        for name, field in schema["properties"].items()
+    ]
 
 
 def request_body(multipart_model: str, json_parts: list[str], json_model: str | None = None) -> dict:

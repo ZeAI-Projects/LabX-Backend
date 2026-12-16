@@ -12,13 +12,17 @@ from src.validators.validator import unique_domains
 class FilterQuery(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    user_uuid: UUID | None = Field(None, description="Must match the authenticated founder.")
+    user_uuid: UUID | None = Field(
+        None,
+        description="Fetch this founder's roadmaps when supplied; otherwise return an empty list. "
+        "Must match the authenticated founder.",
+    )
     leaderboard_scope: Literal["global", "domain"] = "global"
     domain: Annotated[list[UUID] | None, AfterValidator(unique_domains)] = Field(
         None,
         min_length=1,
         json_schema_extra={"uniqueItems": True},
-        description="Repeat domain for eligible assessed-roadmap domain UUIDs in either scope.",
+        description="Repeat domain for active domain catalog UUIDs in either scope.",
     )
     stage: Literal["Discover", "Validate", "Build", "Launch", "Grow"] | None = Field(
         None,

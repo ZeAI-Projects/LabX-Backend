@@ -23,11 +23,12 @@ from src.models.filter_schemas import (
     RoleFilterOption,
     StageFilterOption,
 )
+from src.models.roadmap_model import Domain, Stage
 from src.repository import filter_repository as repository
 from src.repository import founder_repository
 from src.utils import filter_utils as choices
 from src.utils.api_errors import FounderNotFound
-from src.validators.validator import validate_filter_domains, validate_filter_user
+from src.validators.validator import validate_filter_domains
 
 
 async def get_filter_options(
@@ -35,42 +36,23 @@ async def get_filter_options(
     user_id: UUID,
     query: FilterQuery,
 ) -> FilterOptionsData:
-    """Apply query restrictions only to leaderboard level options."""
-    validate_filter_user(query.user_uuid, user_id)
+    """Combine shared catalogs with explicitly requested founder roadmap options."""
     user = await founder_repository.get_user(database, user_id)
     if user is None or not user.is_active or user.role != "FOUNDER":
         raise FounderNotFound
 
-    roadmaps = await repository.get_roadmaps(database, user_id)
-    domain_names = {row.domain_id: row.domain_name for row in roadmaps}
-    eligible_domains = {
-        row.domain_id for row in roadmaps if row.owner_id == user_id and user.assessment_completed
-    }
-    validate_filter_domains(query.domain, eligible_domains)
-    selected_domains = query.domain
-    if selected_domains is None and query.leaderboard_scope == "domain":
-        selected_domains = sorted(eligible_domains)
-
+    domains = await repository.get_domains(database)
+    validate_filter_domains(query.domain, {domain.id for domain in domains})
+    roadmaps = await repository.get_roadmaps(database, query.user_uuid)
     roles = await repository.get_roles(database)
     stages = await repository.get_stages(database)
     levels = await repository.get_levels(database)
-    leaderboard_levels = await repository.get_leaderboard_levels(database, selected_domains, query.stage)
-    if get_settings().filter_event_schema == "legacy":
-        event_options = await repository.get_legacy_event_options(database, user_id)
-        categories, locations = event_options.categories, event_options.locations
-        formats = choices.LEGACY_EVENT_FORMATS
-    else:
-        categories = await repository.get_event_categories(database)
-        formats = await repository.get_event_formats(database)
-        locations = await repository.get_event_locations(database, user_id)
     founders = {row.owner_id: row.owner_name for row in roadmaps}
-    ordered_domains = sorted(domain_names, key=lambda key: (domain_names[key].casefold(), key))
-    active_stage_names = {stage.stage_name for stage in stages}
 
     return FilterOptionsData(
         roadmap=[RoadmapFilterOption(roadmap_uuid=row.id, roadmap_name=row.name) for row in roadmaps],
         my_roadmap_status=choices.roadmap_statuses(),
-        domains=[DomainFilterOption(id=key, domain_name=domain_names[key]) for key in ordered_domains],
+        domains=[DomainFilterOption(id=domain.id, domain_name=domain.domain_name) for domain in domains],
         joined_member_status=[FilterStatusOption(id="member-status-approved", status="Approved")]
         if any(row.is_member for row in roadmaps)
         else [],
@@ -86,18 +68,7 @@ async def get_filter_options(
         levels=[
             LevelFilterOption(level_uuid=level.id, level=f"Level {level.level_order}") for level in levels
         ],
-        events=EventFilterOptions(
-            categories=choices.label_options(categories),
-            formats=choices.label_options(formats),
-            locations=choices.label_options(locations),
-            sort_options=choices.options(choices.EVENT_SORTS),
-            eligibility=choices.options((("eligible_for_my_role", "Eligible for my role"),)),
-            fee=choices.label_options(("Free", "Paid")),
-            prizes_and_benefits=choices.options((("with_prizes_or_benefits", "With prizes or benefits"),)),
-            sponsorship=choices.options(
-                (("sponsored", "Sponsored only"), ("not_sponsored", "Not sponsored"))
-            ),
-        ),
+        events=await get_event_options(database, user_id),
         achievements=AchievementFilterOptions(
             statuses=choices.label_options(("Unearned", "Earned")),
             categories=choices.label_options(choices.ACHIEVEMENT_CATEGORIES),
@@ -107,20 +78,52 @@ async def get_filter_options(
             collaboration_availability=choices.options(choices.COLLABORATION_AVAILABILITY),
             fundraising_status=choices.options(choices.FUNDRAISING_STATUS),
         ),
-        leaderboard=LeaderboardFilterOptions(
-            types=choices.options((("labx", "LabX"), ("labx_pulse", "LabX Pulse"))),
-            scopes=choices.options((("global", "Global"), ("domain", "Domain"))),
-            domains=[
-                LeaderboardDomainFilterOption(value=key, label=domain_names[key])
-                for key in ordered_domains
-                if key in eligible_domains
-            ],
-            stages=choices.label_options(
-                name for name in choices.LEADERBOARD_STAGES if name in active_stage_names
-            ),
-            levels=[
-                LeaderboardLevelFilterOption(value=value, label=f"Level {value}")
-                for value in leaderboard_levels
-            ],
+        leaderboard=await get_leaderboard_options(database, query, domains, stages),
+    )
+
+
+async def get_event_options(database: AsyncSession, user_id: UUID) -> EventFilterOptions:
+    """Reuse one event option builder for both supported database schemas."""
+    if get_settings().filter_event_schema == "legacy":
+        event_options = await repository.get_legacy_event_options(database, user_id)
+        categories, locations = event_options.categories, event_options.locations
+        formats = choices.LEGACY_EVENT_FORMATS
+    else:
+        categories = await repository.get_event_categories(database)
+        formats = await repository.get_event_formats(database)
+        locations = await repository.get_event_locations(database, user_id)
+    return EventFilterOptions(
+        categories=choices.label_options(categories),
+        formats=choices.label_options(formats),
+        locations=choices.label_options(locations),
+        sort_options=choices.options(choices.EVENT_SORTS),
+        eligibility=choices.options((("eligible_for_my_role", "Eligible for my role"),)),
+        fee=choices.label_options(("Free", "Paid")),
+        prizes_and_benefits=choices.options((("with_prizes_or_benefits", "With prizes or benefits"),)),
+        sponsorship=choices.options((("sponsored", "Sponsored only"), ("not_sponsored", "Not sponsored"))),
+    )
+
+
+async def get_leaderboard_options(
+    database: AsyncSession,
+    query: FilterQuery,
+    domains: list[Domain],
+    stages: list[Stage],
+) -> LeaderboardFilterOptions:
+    """Reuse loaded catalogs; only query current levels for the selected domains/stage."""
+    selected_domains = query.domain
+    if selected_domains is None and query.leaderboard_scope == "domain":
+        selected_domains = [domain.id for domain in domains]
+    levels = await repository.get_leaderboard_levels(database, selected_domains, query.stage)
+    active_stage_names = {stage.stage_name for stage in stages}
+    return LeaderboardFilterOptions(
+        types=choices.options((("labx", "LabX"), ("labx_pulse", "LabX Pulse"))),
+        scopes=choices.options((("global", "Global"), ("domain", "Domain"))),
+        domains=[
+            LeaderboardDomainFilterOption(value=domain.id, label=domain.domain_name) for domain in domains
+        ],
+        stages=choices.label_options(
+            name for name in choices.LEADERBOARD_STAGES if name in active_stage_names
         ),
+        levels=[LeaderboardLevelFilterOption(value=value, label=f"Level {value}") for value in levels],
     )

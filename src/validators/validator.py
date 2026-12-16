@@ -96,10 +96,10 @@ def validate_filter_user(selected_user: UUID | None, user_id: UUID) -> None:
         raise InvalidFilterQuery("user_uuid", "Must match the authenticated founder.")
 
 
-def validate_filter_domains(selected: list[UUID] | None, eligible: Collection[UUID]) -> None:
-    """Restrict level filters to domains on the founder's assessed roadmaps."""
-    if selected and not set(selected).issubset(eligible):
-        raise InvalidFilterQuery("domain", "Select only eligible assessed-roadmap domains.")
+def validate_filter_domains(selected: list[UUID] | None, available: Collection[UUID]) -> None:
+    """Reject domain IDs missing from the active domain catalog."""
+    if selected and not set(selected).issubset(available):
+        raise InvalidFilterQuery("domain", "Select only existing active domain IDs.")
 
 
 MIB = 1024 * 1024

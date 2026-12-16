@@ -2,6 +2,7 @@
 
 from datetime import datetime, timedelta
 from pathlib import Path
+from unittest.mock import AsyncMock
 from uuid import UUID, uuid4
 
 import pytest
@@ -54,7 +55,7 @@ def validate_response(response, status=200):
 async def filter_records(sessions, identity):
     """Include inaccessible/inactive rows so accidental broad reads are detected."""
     keys = (
-        "other outsider mentor retired tech art secret disabled role hidden_role "
+        "other outsider mentor retired tech art secret unused disabled role hidden_role "
         "owned second joined private peer mentor_roadmap retired_roadmap inactive inactive_domain removed "
         "discover build hidden_stage d1 d2 d3 b4 b5 b6 b7 hidden_level hidden_stage_level "
         "workshop hackathon hidden_category online in_person hybrid hidden_format"
@@ -68,7 +69,7 @@ async def filter_records(sessions, identity):
                 id=ids[key], name=key.title(), username=key, email=f"{key}@example.org",
                 role="MENTOR" if key == "mentor" else "FOUNDER", is_active=key != "retired",
             ))
-        for order, key in enumerate(("tech", "art", "secret", "disabled"), 1):
+        for order, key in enumerate(("tech", "art", "secret", "unused", "disabled"), 1):
             session.add(Domain(id=ids[key], domain_name=key.title(), display_order=order, is_active=key != "disabled"))
         session.add_all([
             MemberType(id=ids["role"], member_type_name="Founder"),
@@ -166,27 +167,51 @@ async def test_options_match_screenshots_and_contract(client, filter_records, id
         assert forbidden not in str(data)
 
 
-async def test_projects_domains_founders_and_roles_are_scoped(client, filter_records, identity):
-    data = validate_response(await client.get("/api/v1/filter"))
+async def test_roadmaps_are_user_scoped_while_domains_use_the_full_catalog(client, filter_records, identity):
+    data = validate_response(await client.get("/api/v1/filter", params={"user_uuid": str(identity.id)}))
     ids = filter_records
     assert {item["roadmap_uuid"] for item in data["roadmap"]} == {str(ids[key]) for key in ("owned", "second", "joined")}
     assert {item["uuid"] for item in data["projects"]} == {item["roadmap_uuid"] for item in data["roadmap"]}
     assert {item["uuid"] for item in data["founders"]} == {str(identity.id), str(ids["other"])}
-    assert [item["domain_name"] for item in data["domains"]] == ["Art", "Tech"]
+    assert [item["domain_name"] for item in data["domains"]] == ["Art", "Secret", "Tech", "Unused"]
     assert data["role"] == [{"uuid": str(ids["role"]), "role": "Founder"}]
     assert data["joined_member_status"] == [{"id": "member-status-approved", "status": "Approved"}]
     assert data["sent_request_status"] == []
-    assert data["leaderboard"]["domains"] == [{"value": str(ids["tech"]), "label": "Tech"}]
+    assert data["leaderboard"]["domains"] == [
+        {"value": item["id"], "label": item["domain_name"]} for item in data["domains"]
+    ]
     assert [item["stage"] for item in data["stages"]] == ["Discover", "Build"]
     assert [item["level"] for item in data["levels"]] == [f"Level {number}" for number in range(1, 8)]
 
 
+async def test_omitting_user_keeps_roadmaps_empty_and_reuses_domain_catalog(
+    client, filter_records, identity, monkeypatch,
+):
+    lookup = AsyncMock(wraps=filter_repository.get_domains)
+    monkeypatch.setattr(filter_repository, "get_domains", lookup)
+    data = validate_response(await client.get("/api/v1/filter"))
+    lookup.assert_awaited_once()
+    for field in ("roadmap", "projects", "founders", "joined_member_status"):
+        assert data[field] == []
+    assert [item["domain_name"] for item in data["domains"]] == ["Art", "Secret", "Tech", "Unused"]
+    selected = validate_response(await client.get("/api/v1/filter", params={"user_uuid": str(identity.id)}))
+    assert selected["roadmap"]
+    for field in ("domains", "leaderboard", "events"):
+        assert selected[field] == data[field]
+
+
+async def test_roadmap_repository_without_user_skips_database():
+    database = AsyncMock()
+    assert await filter_repository.get_roadmaps(database) == []
+    database.execute.assert_not_awaited()
+
+
 @pytest.mark.parametrize("query,expected", [
     ("", [1, 2, 3, 4, 5]),
-    ("?leaderboard_scope=domain", [1, 2, 3]),
+    ("?leaderboard_scope=domain", [1, 2, 3, 4, 5]),
     ("?stage=Build", [4, 5]),
     ("?stage=Discover", [1, 2, 3]),
-    ("?leaderboard_scope=domain&stage=Build", []),
+    ("?leaderboard_scope=domain&stage=Build", [4, 5]),
     ("?stage=Grow", []),
 ])
 async def test_levels_use_current_progress_scope_and_stage(client, filter_records, query, expected):
@@ -197,19 +222,16 @@ async def test_levels_use_current_progress_scope_and_stage(client, filter_record
     assert selected == baseline
 
 
-async def test_domain_selection_works_in_both_scopes(client, filter_records):
+@pytest.mark.parametrize("domain,expected", [("tech", [1, 2, 3]), ("art", [4]), ("secret", [5]), ("unused", [])])
+async def test_domain_selection_works_in_both_scopes(client, filter_records, domain, expected):
     for scope in ("global", "domain"):
         data = validate_response(await client.get("/api/v1/filter", params={
-            "leaderboard_scope": scope, "domain": str(filter_records["tech"]),
+            "leaderboard_scope": scope, "domain": str(filter_records[domain]),
         }))
-        assert [option["value"] for option in data["leaderboard"]["levels"]] == [1, 2, 3]
+        assert [option["value"] for option in data["leaderboard"]["levels"]] == expected
 
 
-async def test_multiple_eligible_domains_match_any_selection(client, sessions, identity, filter_records):
-    async with sessions.begin() as session:
-        session.add(Roadmap(
-            user_id=identity.id, domain_id=filter_records["art"], roadmap_name="Additional assessed domain",
-        ))
+async def test_multiple_catalog_domains_match_any_selection(client, filter_records):
     data = validate_response(await client.get("/api/v1/filter", params=[
         ("leaderboard_scope", "domain"), ("domain", str(filter_records["tech"])),
         ("domain", str(filter_records["art"])),
@@ -217,12 +239,13 @@ async def test_multiple_eligible_domains_match_any_selection(client, sessions, i
     assert [option["value"] for option in data["leaderboard"]["levels"]] == [1, 2, 3, 4]
 
 
-async def test_unassessed_founder_has_no_eligible_domains(client, sessions, identity, filter_records):
+async def test_domain_catalog_does_not_depend_on_assessment(client, sessions, identity, filter_records):
     async with sessions.begin() as session:
         (await session.get(User, identity.id)).assessment_completed = False
     data = validate_response(await client.get("/api/v1/filter?leaderboard_scope=domain"))
-    assert data["leaderboard"]["domains"] == data["leaderboard"]["levels"] == []
-    assert data["roadmap"]
+    assert [item["label"] for item in data["leaderboard"]["domains"]] == ["Art", "Secret", "Tech", "Unused"]
+    assert [item["value"] for item in data["leaderboard"]["levels"]] == [1, 2, 3, 4, 5]
+    assert data["roadmap"] == []
 
 
 async def test_empty_data_keeps_fixed_choices_and_empty_record_lists(client, identity):
@@ -248,17 +271,29 @@ async def test_invalid_queries_return_400(client, query, field):
     assert error["details"][0]["field"].split(".")[0] == field
 
 
-async def test_identity_mismatch_and_ineligible_or_duplicate_domains(client, filter_records):
+async def test_identity_mismatch_and_unknown_inactive_or_duplicate_domains(client, filter_records):
     ids = filter_records
     cases = [
         [("user_uuid", str(ids["other"]))],
-        [("domain", str(ids["art"]))],
-        [("domain", str(ids["secret"]))],
+        [("domain", str(uuid4()))],
+        [("domain", str(ids["disabled"]))],
         [("domain", str(ids["tech"])), ("domain", str(ids["tech"]))],
+        [("domain", str(ids["tech"])), ("domain", "{" + str(ids["tech"]).upper() + "}")],
         [("user_uuid", str(ids["other"])), ("user_uuid", str(ids["other"]))],
     ]
     for params in cases:
         validate_response(await client.get("/api/v1/filter", params=params), 400)
+
+
+async def test_invalid_domain_fails_before_roadmap_or_other_catalog_reads(client, filter_records, monkeypatch):
+    roadmaps = AsyncMock(side_effect=AssertionError("Invalid domain must stop further reads"))
+    roles = AsyncMock(side_effect=AssertionError("Invalid domain must stop further reads"))
+    monkeypatch.setattr(filter_repository, "get_roadmaps", roadmaps)
+    monkeypatch.setattr(filter_repository, "get_roles", roles)
+    error = validate_response(await client.get("/api/v1/filter", params={"domain": str(uuid4())}), 400)
+    assert error["details"][0]["field"] == "domain"
+    roadmaps.assert_not_awaited()
+    roles.assert_not_awaited()
 
 
 @pytest.mark.parametrize("account", ["unknown", "inactive", "mentor"])
@@ -306,7 +341,7 @@ async def test_database_failure_is_not_an_empty_success(client, monkeypatch):
     async def failure(*args):
         raise RuntimeError("private SQL parameters")
 
-    monkeypatch.setattr(filter_repository, "get_roadmaps", failure)
+    monkeypatch.setattr(filter_repository, "get_domains", failure)
     response = await client.get("/api/v1/filter")
     assert validate_response(response, 500)["code"] == "INTERNAL_SERVER_ERROR"
     assert "private" not in response.text

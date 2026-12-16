@@ -69,6 +69,14 @@ Request and response models remain separate from database models in `src/models/
 for all features live in `src/validators/validator.py`, including domain uniqueness, scalar query checks,
 safe Pydantic error messages, and file size, MIME and signature checks. Input field constraints remain
 on the corresponding Pydantic request models.
+Filter query parsing and Pydantic validation run inside the controller handler.
+The Filter route uses `Depends(...)` defaults and calls its imported controller with
+named arguments, following the authentication branch's
+[route structure](https://github.com/ZeAI-Projects/LabX-Backend/blob/7d73039822208cd47cee3510f56675f18d83dfbb/src/routes/routes.py)
+and [controller structure](https://github.com/ZeAI-Projects/LabX-Backend/blob/7d73039822208cd47cee3510f56675f18d83dfbb/src/controllers/auth_controller.py).
+Its optional `user_uuid` enables roadmap lookup; without it, roadmap-derived lists
+are empty. The service reads the complete active domain catalog once, validates
+selected domain IDs against it, and reuses it across the response groups.
 `PreparedUpload` is a value object in `models/upload_model.py`.
 
 Utilities provide bounded JSON/multipart parsing, feature response mapping, workflow metadata, filter

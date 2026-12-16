@@ -38,8 +38,6 @@ class AccessibleRoadmap:
     name: str
     owner_id: UUID
     owner_name: str
-    domain_id: UUID
-    domain_name: str
     is_member: bool
 
 
@@ -56,8 +54,10 @@ _LEGACY_EVENTS = table(
 )
 
 
-async def get_roadmaps(database: AsyncSession, user_id: UUID) -> list[AccessibleRoadmap]:
-    """Return active owned/joined roadmaps without exposing unrelated projects."""
+async def get_roadmaps(database: AsyncSession, user_id: UUID | None = None) -> list[AccessibleRoadmap]:
+    """Read owned/joined roadmaps only when a user is explicitly selected."""
+    if user_id is None:
+        return []
     membership = exists().where(
         RoadmapMember.roadmap_id == Roadmap.id,
         RoadmapMember.user_id == user_id,
@@ -67,7 +67,6 @@ async def get_roadmaps(database: AsyncSession, user_id: UUID) -> list[Accessible
         select(
             Roadmap.id, Roadmap.roadmap_name.label("name"),
             User.id.label("owner_id"), User.name.label("owner_name"),
-            Domain.id.label("domain_id"), Domain.domain_name,
             membership.label("is_member"),
         )
         .join(Domain, Domain.id == Roadmap.domain_id)
@@ -80,6 +79,14 @@ async def get_roadmaps(database: AsyncSession, user_id: UUID) -> list[Accessible
         .order_by(func.lower(Roadmap.roadmap_name), Roadmap.id)
     )
     return [AccessibleRoadmap(**row) for row in rows.mappings()]
+
+
+async def get_domains(database: AsyncSession) -> list[Domain]:
+    """Return all active domains independently of users and roadmap ownership."""
+    return list(await database.scalars(
+        select(Domain).where(Domain.is_active.is_(True))
+        .order_by(func.lower(Domain.domain_name), Domain.id)
+    ))
 
 
 async def get_roles(database: AsyncSession) -> list[MemberType]:

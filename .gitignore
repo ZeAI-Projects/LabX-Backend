@@ -1,6 +1,9 @@
 .env
 .env.*
+*.env
+*.env.*
 !.env.example
+*.postman_environment.json
 __pycache__/
 .venv/
 .pytest_cache/
@@ -8,3 +11,9 @@ __pycache__/
 *.pyc
 .test-postgres/
 .local-dev/
+node_modules/
+*.log
+
+# Local npm tooling and duplicate account export bundles are not backend source.
+/package-lock.json
+/examples/LabX-Postman-Current-Accounts/

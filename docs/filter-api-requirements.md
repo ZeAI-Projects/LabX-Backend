@@ -96,8 +96,10 @@ observed option count, not a hardcoded API count or selection limit.
 - `All stages`, `All levels`, and zero selected domains omit the corresponding
   listing filters. With no explicit domain selection, Global scope includes all
   domains and Domain scope uses the caller's eligible domains, per the contract.
-- Domain choices remain restricted to the caller's assessed roadmap domains,
-  per the contract. These screenshots do not establish a different access rule.
+- Filter domain choices now return the complete active catalog, independently of
+  user and assessment, following the updated Filter requirement. Without explicit
+  domain IDs, both Filter scopes derive levels from that catalog. The separate
+  leaderboard listing retains its assessed-domain policy.
 - The contract requires distinct ascending levels represented in the ranking
   scope and selected stage. The original `/filter` declares no `stage`
   query parameter. The implementation and aligned contract

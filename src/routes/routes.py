@@ -8,20 +8,20 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from database.database import get_db_session
 from src.controller import (
-    filters_controller,
     leaderboard_controller,
     passports_controller,
     profiles_controller,
 )
 from src.controller.achievements_controller import get_achievements
 from src.controller.employees_controller import get_employee_detail_by_id, get_employee_details
+from src.controller.filters_controller import get_filter_options
 from src.models.common_schemas import ApiResponse, GeneralErrorResponse
 from src.models.filter_schemas import FilterQuery, FilterResponse
 from src.models.leaderboard_schemas import LeaderboardError, LeaderboardQuery, LeaderboardResponse
 from src.models.passport_schemas import FounderPassportActionResult, FounderPassportReadData
 from src.models.profile_schemas import ProfileReadData
 from src.service.auth_service import AuthenticatedUser, get_current_user
-from src.utils.openapi_utils import API_ERRORS, request_body
+from src.utils.openapi_utils import API_ERRORS, query_parameters, request_body
 from src.utils.route_utils import QueryErrorRoute
 from src.validators.validator import validate_scalar_parameters
 
@@ -32,11 +32,6 @@ api_router = APIRouter(prefix="/api/v1", route_class=QueryErrorRoute)
 def validate_leaderboard_query(request: Request) -> None:
     """Check repeated scalar parameters before resolving identity or database dependencies."""
     validate_scalar_parameters(request.query_params, LeaderboardQuery.model_fields)
-
-
-def validate_filter_query(request: Request) -> None:
-    """Keep Filter's first-error behavior for repeated scalar query parameters."""
-    validate_scalar_parameters(request.query_params, FilterQuery.model_fields, first_only=True)
 
 
 @router.get("/", tags=["Legacy"])
@@ -185,26 +180,24 @@ async def get_leaderboard(
     operation_id="getFilterOptions",
     summary="Get selectable filter and project options",
     response_model=FilterResponse,
-    description="Return permitted dropdown choices for Roadmap, Leaderboard, Events and Achievements, "
-    "plus shared project/profile selectors. Scope, domain and stage only narrow leaderboard levels. "
-    "The interface supplies all/clear choices; dates and search belong to listing requests.",
-    openapi_extra={"responses": {"422": None}},
+    openapi_extra={
+        "parameters": query_parameters(FilterQuery),
+        "responses": {"422": None},
+    },
     responses={
-        400: {"model": GeneralErrorResponse, "description": "Invalid request or query parameter."},
-        401: {"model": GeneralErrorResponse, "description": "Authentication is missing or invalid."},
-        500: {"model": GeneralErrorResponse, "description": "Unexpected server error."},
+        400: {"model": GeneralErrorResponse},
+        401: {"model": GeneralErrorResponse},
+        500: {"model": GeneralErrorResponse},
     },
     tags=["Filters"],
-    dependencies=[Depends(validate_filter_query)],
 )
-async def get_filter_options(
+async def filter_options(
     request: Request,
-    query: Annotated[FilterQuery, Query()],
-    user: Annotated[AuthenticatedUser, Depends(get_current_user)],
-    database: Annotated[AsyncSession, Depends(get_db_session)],
+    user: AuthenticatedUser = Depends(get_current_user),
+    database: AsyncSession = Depends(get_db_session),
 ) -> FilterResponse:
-    """Return selectable choices for the verified founder."""
-    return await filters_controller.get_filter_options(request, database, user, query)
+    """Return filter options through the filter controller."""
+    return await get_filter_options(request=request, database=database, user=user)
 
 
 router.include_router(api_router)
