@@ -1,12 +1,9 @@
 
-import uuid
-
 from fastapi import APIRouter, Depends
 from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from database import get_db_session
-from src.auth import get_authenticated_user_id
 from src.controllers.achievements_controller import get_achievements
 from src.controllers.dashboard_controller import get_dashboard
 from src.controllers.daily_quest_controller import (
@@ -58,10 +55,6 @@ async def achievements(
     summary="List today's daily quests",
     operation_id="listDailyQuests",
     responses={
-        401: {
-            "model": ErrorResponse,
-            "description": "Authentication is required or invalid.",
-        },
         500: {
             "model": ErrorResponse,
             "description": "Unexpected daily quest retrieval error.",
@@ -69,11 +62,10 @@ async def achievements(
     },
 )
 async def daily_quests(
-    user_id: uuid.UUID = Depends(get_authenticated_user_id),
     database: AsyncSession = Depends(get_db_session),
 ) -> JSONResponse:
-    """List active Daily Quest choices for the authenticated founder."""
-    return await get_daily_quests(database, user_id)
+    """List active Daily Quest choices."""
+    return await get_daily_quests(database)
 
 
 # --------------------------------------------------
@@ -90,10 +82,6 @@ async def daily_quests(
             "model": ErrorResponse,
             "description": "Invalid or inactive quest.",
         },
-        401: {
-            "model": ErrorResponse,
-            "description": "Authentication is required or invalid.",
-        },
         500: {
             "model": ErrorResponse,
             "description": "Unexpected daily quest submission error.",
@@ -102,11 +90,10 @@ async def daily_quests(
 )
 async def complete_daily_quest(
     request: DailyQuestCompletionRequest,
-    user_id: uuid.UUID = Depends(get_authenticated_user_id),
     database: AsyncSession = Depends(get_db_session),
 ) -> JSONResponse:
-    """Submit the authenticated founder's Daily Quest answer."""
-    return await submit_daily_quest(database, user_id, request)
+    """Submit a Daily Quest answer."""
+    return await submit_daily_quest(database, request)
 
 
 # --------------------------------------------------
@@ -117,11 +104,11 @@ async def complete_daily_quest(
     "/dashboard",
     response_model=DashboardResponse,
     summary="Get Founder dashboard",
-    description="Retrieve Dashboard details for the authenticated Founder.",
+    description="Retrieve Dashboard details for the configured mock user.",
     responses={
         403: {
             "model": ErrorResponse,
-            "description": "The authenticated user is not a Founder.",
+            "description": "The configured user is not a Founder.",
         },
         404: {
             "model": ErrorResponse,
@@ -142,12 +129,11 @@ async def complete_daily_quest(
     },
 )
 async def dashboard(
-    user_id: uuid.UUID = Depends(get_authenticated_user_id),
     roadmap_uuid: str | None = None,
     database: AsyncSession = Depends(get_db_session),
 ) -> JSONResponse:
-    """Return the Dashboard response for the authenticated Founder."""
-    return await get_dashboard(database, user_id, roadmap_uuid)
+    """Return Dashboard data for the configured mock user."""
+    return await get_dashboard(database, roadmap_uuid)
 
 
 @router.get(
@@ -155,9 +141,8 @@ async def dashboard(
     include_in_schema=False,
 )
 async def dashboard_legacy_alias(
-    user_id: uuid.UUID = Depends(get_authenticated_user_id),
     roadmap_uuid: str | None = None,
     database: AsyncSession = Depends(get_db_session),
 ) -> JSONResponse:
     """Preserve the hidden Dashboard API alias."""
-    return await get_dashboard(database, user_id, roadmap_uuid)
+    return await get_dashboard(database, roadmap_uuid)

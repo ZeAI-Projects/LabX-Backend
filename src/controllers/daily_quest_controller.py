@@ -15,11 +15,15 @@ from src.services import daily_quest_service
 from src.utils.helper_utils import utc_timestamp
 
 
+# Development mock user ID
+MOCK_USER_ID = uuid.UUID("31b3e1f7-b781-49d9-9139-8bc18d336eaa")
+
+
 async def get_daily_quests(
     database: AsyncSession,
-    user_id: uuid.UUID,
 ) -> JSONResponse:
     """Build the Daily Quest list response from service data."""
+
     quests: list[dict[str, Any]] = (
         await daily_quest_service.list_daily_quests(database)
     )
@@ -40,13 +44,13 @@ async def get_daily_quests(
 
 async def submit_daily_quest(
     database: AsyncSession,
-    user_id: uuid.UUID,
     request: DailyQuestCompletionRequest,
 ) -> JSONResponse:
     """Submit a founder's answer and build the accepted response envelope."""
+
     await daily_quest_service.submit_daily_quest(
         database=database,
-        user_id=user_id,
+        user_id=MOCK_USER_ID,
         quest_uuid=request.quest_uuid,
         quest_description=request.quest_description,
     )
