@@ -43,12 +43,11 @@ async def get_chats(
             operation="GET /api/v1/chats read cleanup",
             request_id=request_id,
         ):
-            return send_internal_error_response(request_id)
+            return send_internal_error_response()
         return send_api_response(
             status_code=status.HTTP_200_OK,
             message="Chats retrieved successfully",
             data=jsonable_encoder(chats),
-            request_id=request_id,
         )
     except InvalidUserSelectionError as exc:
         await rollback_session(
@@ -61,7 +60,6 @@ async def get_chats(
             status_code=status.HTTP_404_NOT_FOUND,
             message="Not Found",
             error="The requested user was not found or is inactive.",
-            request_id=request_id,
         )
     except Exception as exc:
         await rollback_session(
@@ -71,4 +69,4 @@ async def get_chats(
             original_exception=exc,
         )
         log_sanitized_exception(logger, "GET /api/v1/chats", request_id, exc)
-        return send_internal_error_response(request_id)
+        return send_internal_error_response()

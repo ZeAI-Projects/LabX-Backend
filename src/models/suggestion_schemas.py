@@ -7,7 +7,6 @@ from pydantic import BaseModel
 class ResponseMetadata(BaseModel):
     status: int
     message: str
-    request_id: uuid.UUID
     timestamp: datetime
 
 

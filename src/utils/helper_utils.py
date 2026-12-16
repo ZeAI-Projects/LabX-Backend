@@ -65,14 +65,11 @@ def send_api_response(
     message: str,
     data: Any | None = None,
     error: str | None = None,
-    request_id: str | uuid.UUID | None = None,
 ) -> JSONResponse:
-    """Build a Chat API response with request ID and UTC timestamp metadata."""
-    response_request_id = str(request_id or uuid.uuid4())
+    """Build a standard API response envelope."""
     content: dict[str, Any] = {
         "status": status_code,
         "message": message,
-        "request_id": response_request_id,
         "timestamp": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
     }
     if error is None:
@@ -86,13 +83,10 @@ def send_api_response(
     )
 
 
-def send_internal_error_response(
-    request_id: str | uuid.UUID,
-) -> JSONResponse:
-    """Build the existing sanitized 500 response for Chat and Suggestions APIs."""
+def send_internal_error_response() -> JSONResponse:
+    """Build a sanitized 500 response for Chat and Suggestions APIs."""
     return send_api_response(
         status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
         message="Internal Server Error",
         error="The request could not be completed due to an internal error.",
-        request_id=request_id,
     )

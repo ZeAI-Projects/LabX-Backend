@@ -40,20 +40,17 @@ async def get_chat_by_id(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 message="Internal Server Error",
                 error="A database failure prevented the request from being completed.",
-                request_id=request_id,
             )
         if chat is None:
             return send_api_response(
                 status_code=status.HTTP_404_NOT_FOUND,
                 message="Not Found",
                 error="The requested Chat or resource was not found.",
-                request_id=request_id,
             )
         return send_api_response(
             status_code=status.HTTP_200_OK,
             message="Chat retrieved successfully",
             data={"chats": jsonable_encoder(chat)},
-            request_id=request_id,
         )
     except InvalidUserSelectionError as exc:
         await rollback_session(
@@ -66,7 +63,6 @@ async def get_chat_by_id(
             status_code=status.HTTP_404_NOT_FOUND,
             message="Not Found",
             error="The requested user was not found or is inactive.",
-            request_id=request_id,
         )
     except DatabaseConnectionError as exc:
         await rollback_session(
@@ -82,7 +78,6 @@ async def get_chat_by_id(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             message="Internal Server Error",
             error="A database failure prevented the request from being completed.",
-            request_id=request_id,
         )
     except InvalidChatConversationError as exc:
         await rollback_session(
@@ -98,7 +93,6 @@ async def get_chat_by_id(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             message="Internal Server Error",
             error="The Chat conversation data is malformed.",
-            request_id=request_id,
         )
     except Exception as exc:
         await rollback_session(
@@ -112,5 +106,4 @@ async def get_chat_by_id(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             message="Internal Server Error",
             error="An unexpected error occurred.",
-            request_id=request_id,
         )

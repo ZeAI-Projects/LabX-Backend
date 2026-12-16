@@ -35,7 +35,6 @@ async def delete_chat(
                 status_code=status.HTTP_404_NOT_FOUND,
                 message="Not Found",
                 error="The requested Chat was not found.",
-                request_id=request_id,
             )
         return send_api_response(
             status_code=status.HTTP_200_OK,
@@ -44,15 +43,13 @@ async def delete_chat(
                 "chat_uuid": str(deleted_chat_id),
                 "deleted": True,
             },
-            request_id=request_id,
         )
     except InvalidUserSelectionError:
         return send_api_response(
             status_code=status.HTTP_404_NOT_FOUND,
             message="Not Found",
             error="The requested user was not found or is inactive.",
-            request_id=request_id,
         )
     except Exception as exc:
         log_sanitized_exception(logger, "DELETE /api/v1/chats/{chatId}", request_id, exc)
-        return send_internal_error_response(request_id)
+        return send_internal_error_response()

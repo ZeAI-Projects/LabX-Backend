@@ -17,7 +17,7 @@ from src.utils.helper_utils import (
 
 logger = logging.getLogger(__name__)
 app = FastAPI()
-app.include_router(router)
+app.include_router(router, prefix="/api/v1")
 
 
 def _operation_name(request: Request) -> str:
@@ -33,11 +33,16 @@ async def request_validation_error_handler(
 ) -> JSONResponse:
     """Return the existing sanitized 400 response for request validation errors."""
     request_id = get_or_create_request_id(request)
+    logger.warning(
+        "Request validation failed operation=%s error_count=%d request_id=%s",
+        _operation_name(request),
+        len(_exc.errors()),
+        request_id,
+    )
     return send_api_response(
         status_code=400,
         message="Bad Request",
         error="Invalid request parameters.",
-        request_id=request_id,
     )
 
 
@@ -48,19 +53,23 @@ async def http_exception_handler(
 ) -> JSONResponse:
     """Map HTTP exceptions to the existing public response contract."""
     request_id = get_or_create_request_id(request)
+    logger.info(
+        "HTTP request rejected operation=%s status_code=%d request_id=%s",
+        _operation_name(request),
+        exc.status_code,
+        request_id,
+    )
     if exc.status_code == 405:
         return send_api_response(
             status_code=400,
             message="Bad Request",
             error="Invalid HTTP method.",
-            request_id=request_id,
         )
     if exc.status_code == 404:
         return send_api_response(
             status_code=404,
             message="Not Found",
             error="The requested resource was not found.",
-            request_id=request_id,
         )
     if exc.status_code in (401, 429, 500):
         return send_api_response(
@@ -71,13 +80,11 @@ async def http_exception_handler(
                 500: "Internal Server Error",
             }[exc.status_code],
             error="The request could not be completed.",
-            request_id=request_id,
         )
     return send_api_response(
         status_code=400,
         message="Bad Request",
         error="The request could not be completed.",
-        request_id=request_id,
     )
 
 
@@ -95,7 +102,6 @@ async def database_error_handler(
         status_code=500,
         message="Internal Server Error",
         error="A database failure prevented the request from being completed.",
-        request_id=request_id,
     )
 
 
@@ -113,7 +119,6 @@ async def unexpected_error_handler(
         status_code=500,
         message="Internal Server Error",
         error="An unexpected internal error occurred.",
-        request_id=request_id,
     )
 
 

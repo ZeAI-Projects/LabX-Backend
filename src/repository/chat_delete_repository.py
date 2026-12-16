@@ -15,7 +15,9 @@ async def soft_delete_owned_active_chat(
         text(
             """
             UPDATE public.chat_sessions
-            SET is_active = FALSE
+            SET is_active = FALSE,
+                modified_at = NOW(),
+                modified_by = :user_id
             WHERE id = :chat_id
               AND user_id = :user_id
               AND is_active IS TRUE

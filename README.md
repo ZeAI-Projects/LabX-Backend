@@ -62,14 +62,14 @@ The interactive OpenAPI page is available at `http://localhost:8080/docs`.
 
 Existing endpoints:
 
-- `GET /` and `GET /health`
-- `GET /achievements`
-- `GET /api/v1/suggestion`
+- `GET /api/v1/` and `GET /api/v1/health`
+- `GET /api/v1/achievements`
+- `GET /api/v1/suggestions`
 - `GET /api/v1/chats`
 - `POST /api/v1/chats`
-- `GET /api/v1/chats/{chatId}`
-- `PATCH /api/v1/chats/{chatId}`
-- `DELETE /api/v1/chats/{chatId}`
+- `GET /api/v1/chats/{chat_id}`
+- `PATCH /api/v1/chats/{chat_id}`
+- `DELETE /api/v1/chats/{chat_id}`
 
 Chat operations validate the active mock user and scope access to that user's
 Chats. Suggestions return up to four random active records. Deleting a Chat is

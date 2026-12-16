@@ -1,17 +1,11 @@
 import uuid
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from database import transactional_session
-from src.models.chat_write_schemas import (
-    ChatConversationInputMessage,
-    ChatCreateOrUpdateRequest,
-    ExistingChatRequest,
-    NewChatRequest,
-    SuggestedChatRequest,
-)
+from src.models.chat_write_schemas import ChatConversationInputMessage
 from src.repository import chat_write_repository, roadmap_repository
 from src.service import chat_user_service
 
@@ -139,7 +133,14 @@ def _last_message_timestamp(
 
 async def create_or_update_chat(
     database: AsyncSession,
-    request: ChatCreateOrUpdateRequest,
+    *,
+    chat_type: Literal["suggested_chat", "new_chat", "existing"],
+    chat_uuid: uuid.UUID | None,
+    chat_name: str | None,
+    description: str | None,
+    roadmap_uuid: uuid.UUID | None,
+    update_roadmap: bool,
+    chat_conversation: list[ChatConversationInputMessage],
     user_id: uuid.UUID,
 ) -> tuple[dict[str, Any], bool]:
     """Create a new Chat or replace an existing Chat conversation."""
@@ -149,21 +150,23 @@ async def create_or_update_chat(
             user_id=user_id,
         )
 
-        if isinstance(request, ExistingChatRequest):
+        if chat_type == "existing":
+            if chat_uuid is None or chat_name is None:
+                raise ChatWriteValidationError(
+                    "chat_uuid and chat_name are required for an existing Chat."
+                )
             existing_chat = await chat_write_repository.get_owned_active_chat(
                 database=database,
-                chat_id=request.chat_uuid,
+                chat_id=chat_uuid,
                 user_id=user_id,
             )
             if existing_chat is None:
                 raise ChatNotFoundError()
 
             conversation = _updated_conversation(
-                request.chat_conversation,
+                chat_conversation,
                 existing_chat["context"],
             )
-            update_roadmap = "roadmap_uuid" in request.model_fields_set
-            roadmap_uuid = request.roadmap_uuid
             if update_roadmap and roadmap_uuid is not None:
                 await _validate_owned_active_roadmap(
                     database=database,
@@ -172,9 +175,9 @@ async def create_or_update_chat(
                 )
             chat = await chat_write_repository.update_chat(
                 database=database,
-                chat_id=request.chat_uuid,
+                chat_id=chat_uuid,
                 user_id=user_id,
-                chat_name=request.chat_name,
+                chat_name=chat_name,
                 context=conversation,
                 last_message_at=_last_message_timestamp(conversation),
                 roadmap_uuid=roadmap_uuid,
@@ -182,13 +185,12 @@ async def create_or_update_chat(
             )
             return {**chat, "chat_conversation": conversation}, False
 
-        if isinstance(request, NewChatRequest):
-            chat_name = request.chat_name
+        if chat_type == "new_chat":
             if chat_name is None:
                 first_user_message = next(
                     (
                         message
-                        for message in _ordered_messages(request.chat_conversation)
+                        for message in _ordered_messages(chat_conversation)
                         if message.role == "user"
                     ),
                     None,
@@ -198,13 +200,15 @@ async def create_or_update_chat(
                         "chat_name is required when the conversation has no "
                         "user message."
                     )
-                chat_name = first_user_message.chat_message
-            description = request.description
-            roadmap_uuid = request.roadmap_uuid
-        elif isinstance(request, SuggestedChatRequest):
-            chat_name = request.chat_name
-            description = request.description
-            roadmap_uuid = request.roadmap_uuid
+                resolved_chat_name = first_user_message.chat_message
+            else:
+                resolved_chat_name = chat_name
+        elif chat_type == "suggested_chat":
+            if chat_name is None:
+                raise ChatWriteValidationError(
+                    "chat_name is required for a suggested Chat."
+                )
+            resolved_chat_name = chat_name
         else:
             raise ChatWriteValidationError("Unsupported chat_type.")
 
@@ -217,17 +221,17 @@ async def create_or_update_chat(
 
         if any(
             message.chat_conversation_uuid is not None
-            for message in request.chat_conversation
+            for message in chat_conversation
         ):
             raise ChatWriteValidationError(
                 "Messages in a new Chat must not include chat_conversation_uuid."
             )
-        conversation = _new_conversation(request.chat_conversation)
+        conversation = _new_conversation(chat_conversation)
         chat = await chat_write_repository.insert_chat(
             database=database,
             chat_id=uuid.uuid4(),
             user_id=user_id,
-            chat_name=chat_name,
+            chat_name=resolved_chat_name,
             description=description,
             roadmap_uuid=roadmap_uuid,
             context=conversation,
