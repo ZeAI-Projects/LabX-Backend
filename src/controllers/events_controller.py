@@ -45,7 +45,7 @@ async def list_events(
         )
         message = "Events retrieved successfully"
         if unsupported_fields:
-            message += "; unavailable schema fields omitted: " + ", ".join(
+            message += "; unavailable schema fields or values: " + ", ".join(
                 unsupported_fields
             )
         return events_success(

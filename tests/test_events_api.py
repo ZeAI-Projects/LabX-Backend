@@ -8,6 +8,10 @@ from fastapi.testclient import TestClient
 from database import get_db_session
 from main import app
 from src.repository import events_repository
+from config import Settings
+from src.controllers import events_controller
+from src.routes import routes
+from src.service.events_service import _event_card
 from src.utils.auth import get_authenticated_labx_user
 
 
@@ -123,6 +127,9 @@ def test_post_events_returns_rows_kpis_filters_and_pagination(
     assert data["events"][0]["organizer"] == "LabX Community"
     assert data["events"][0]["is_saved"] is True
     assert data["events"][0]["is_registered"] is False
+    assert data["events"][0]["mode_of_event"] == "offline"
+    assert data["events"][0]["fee"] == "Free"
+    assert data["events"][0]["location"] == "Main Hall"
     assert data["kpi"] == {
         "live_and_upcoming_count": 8,
         "saved_events_count": 2,
@@ -141,7 +148,7 @@ def test_post_events_returns_rows_kpis_filters_and_pagination(
     assert observed["user_uuid"] == TEST_USER_ID
 
 
-def test_post_events_omits_unverified_saved_and_participation_values(
+def test_post_events_reports_unverified_saved_and_participation_values(
     client, event, monkeypatch
 ):
     async def fake_list(database, request, user_uuid):
@@ -177,6 +184,7 @@ def test_post_events_omits_unverified_saved_and_participation_values(
     assert "saved_events_count" not in body["data"]["kpi"]
     assert "is_saved" not in body["data"]["events"][0]
     assert "saved-event schema unverified" in body["message"]
+    assert "no verified participation source" in body["message"]
 
 
 def test_get_event_returns_supported_details_and_user_state(
@@ -207,8 +215,37 @@ def test_get_event_returns_supported_details_and_user_state(
     assert data["is_saved"] is True
     assert data["is_registered"] is True
     assert data["registration_status"] == "registered"
+    assert data["mode_of_event"] == "offline"
+    assert data["registration_channel"] == "On LabX"
+    assert data["schedule"]["display_text"]
+    assert data["registration_note"] is None
+    assert data["saved_confirmation_message"] == "Event saved successfully."
+    assert data["registered_confirmation_message"] == (
+        "You are registered for this event."
+    )
     assert data["contact"]["email"] == "community@example.test"
-    assert data["schedule"]["timezone"] == "UTC"
+
+
+def test_event_card_formats_paid_online_event_fields(event):
+    event.fee_type = "PAID"
+    event.fee_amount = 5000
+    event.event_format = SimpleNamespace(name="Online")
+    event.event_link_url = "https://events.example.test"
+    event.venue = "Meeting room available at the event"
+
+    card, unsupported = _event_card(
+        event,
+        is_saved=True,
+        is_registered=False,
+        compact=False,
+        organizer_name="LabX Community",
+    )
+
+    assert card["fee"] == "5,000"
+    assert card["mode_of_event"] == "online"
+    assert card["location"] == "Online · Meeting room available at the event"
+    assert "mode_of_event" not in unsupported
+    assert "location" not in unsupported
 
 
 def test_get_event_missing_and_invalid_uuid(client, monkeypatch):
@@ -359,3 +396,65 @@ def test_database_failure_uses_events_error_envelope(client, monkeypatch):
     )
     assert response.status_code == 500
     assert response.json()["error"]["code"] == "INTERNAL_SERVER_ERROR"
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "endpoint_name", "payload"),
+    [
+        (
+            "post",
+            "/api/v1/events",
+            "list_events",
+            {
+                "scope": "UPCOMING",
+                "search": "",
+                "filters": {},
+                "pagination": {"page": 1, "page_size": 10},
+            },
+        ),
+        (
+            "get",
+            "/api/v1/events/11111111-1111-4111-8111-111111111111",
+            "get_event_details",
+            None,
+        ),
+        (
+            "patch",
+            "/api/v1/events/saved",
+            "update_saved_event",
+            {
+                "event_uuid": "11111111-1111-4111-8111-111111111111",
+                "is_saved": True,
+            },
+        ),
+    ],
+)
+def test_events_routes_use_mock_user_without_bearer_token(
+    client, monkeypatch, method, path, endpoint_name, payload
+):
+    observed = {}
+
+    async def fake_endpoint(*args):
+        observed["user_uuid"] = args[-1]
+        return events_controller.events_success(
+            status_code=200,
+            message="Events retrieved successfully",
+            data={},
+        )
+
+    monkeypatch.setattr(
+        "src.utils.auth.get_settings",
+        lambda: Settings(
+            app_env="test",
+            mock_auth_enabled=True,
+            mock_user_id=str(TEST_USER_ID),
+        ),
+    )
+    monkeypatch.setattr(routes, endpoint_name, fake_endpoint)
+    app.dependency_overrides.pop(get_authenticated_labx_user, None)
+
+    request = getattr(client, method)
+    response = request(path, json=payload) if payload is not None else request(path)
+
+    assert response.status_code == 200
+    assert observed["user_uuid"] == TEST_USER_ID

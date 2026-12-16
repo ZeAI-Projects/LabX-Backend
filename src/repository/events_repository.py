@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 from sqlalchemy import and_, func, or_, select, text, String
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import contains_eager
 
 from src.models.event_model import (
     Event,
@@ -68,6 +69,10 @@ async def list_events(
         select(Event)
         .outerjoin(EventCategory, Event.event_category_id == EventCategory.id)
         .outerjoin(EventFormat, Event.event_format_id == EventFormat.id)
+        .options(
+            contains_eager(Event.category),
+            contains_eager(Event.event_format),
+        )
         .where(Event.is_active.is_(True))
     )
 
@@ -166,7 +171,11 @@ async def list_events(
             )
         query = query.where(
             Event.id.in_(
-                select(SavedEvent.event_id).where(SavedEvent.user_id == user_uuid)
+                select(SavedEvent.event_id).where(
+                    SavedEvent.user_id == user_uuid,
+                    SavedEvent.is_saved.is_(True),
+                    SavedEvent.is_active.is_(True),
+                )
             )
         )
     elif request.scope == "PAST_HISTORY":
@@ -223,7 +232,11 @@ async def get_event_kpis(
     }
     if await _saved_events_schema_supported(database):
         saved_result = await database.execute(
-            select(func.count(SavedEvent.id)).where(SavedEvent.user_id == user_uuid)
+            select(func.count(SavedEvent.id)).where(
+                SavedEvent.user_id == user_uuid,
+                SavedEvent.is_saved.is_(True),
+                SavedEvent.is_active.is_(True),
+            )
         )
         kpis["saved_events_count"] = saved_result.scalar_one()
     return kpis
@@ -256,6 +269,8 @@ async def get_event_user_states(
             select(SavedEvent.event_id).where(
                 SavedEvent.event_id.in_(event_uuids),
                 SavedEvent.user_id == user_uuid,
+                SavedEvent.is_saved.is_(True),
+                SavedEvent.is_active.is_(True),
             )
         )
         saved_ids = set(saved.scalars().all())
@@ -302,7 +317,14 @@ async def get_event_organizers(
 
 async def get_event(database: AsyncSession, event_uuid: uuid.UUID) -> Event | None:
     result = await database.execute(
-        select(Event).where(Event.id == event_uuid, Event.is_active.is_(True))
+        select(Event)
+        .outerjoin(EventCategory, Event.event_category_id == EventCategory.id)
+        .outerjoin(EventFormat, Event.event_format_id == EventFormat.id)
+        .options(
+            contains_eager(Event.category),
+            contains_eager(Event.event_format),
+        )
+        .where(Event.id == event_uuid, Event.is_active.is_(True))
     )
     return result.scalar_one_or_none()
 
@@ -393,6 +415,8 @@ async def set_saved_event(
         )
     )
     saved_event = saved_result.scalar_one_or_none()
+    now = datetime.now(timezone.utc)
+    stored_now = now.replace(tzinfo=None)
 
     if is_saved:
         if saved_event is None:
@@ -400,9 +424,24 @@ async def set_saved_event(
                 id=uuid.uuid4(),
                 event_id=event_uuid,
                 user_id=user_uuid,
-                saved_at=datetime.now(timezone.utc),
+                is_saved=True,
+                is_active=True,
+                created_at=stored_now,
+                created_by=user_uuid,
             )
             database.add(saved_event)
+            saved_at = now
+        else:
+            already_saved = saved_event.is_saved and saved_event.is_active
+            saved_at = (
+                saved_event.created_at
+                if already_saved and saved_event.created_at is not None
+                else now
+            )
+            saved_event.is_saved = True
+            saved_event.is_active = True
+            saved_event.modified_at = stored_now
+            saved_event.modified_by = user_uuid
         try:
             await database.commit()
         except IntegrityError:
@@ -416,10 +455,24 @@ async def set_saved_event(
             existing = saved_result.scalar_one_or_none()
             if existing is None:
                 raise
-            return existing.saved_at
-        return saved_event.saved_at
+            existing_was_saved = existing.is_saved and existing.is_active
+            existing_created_at = existing.created_at
+            existing.is_saved = True
+            existing.is_active = True
+            existing.modified_at = stored_now
+            existing.modified_by = user_uuid
+            await database.commit()
+            if existing_was_saved and existing_created_at:
+                saved_at = existing_created_at
+            else:
+                saved_at = now
+        if saved_at.tzinfo is None:
+            return saved_at.replace(tzinfo=timezone.utc)
+        return saved_at.astimezone(timezone.utc)
 
     if saved_event is not None:
-        await database.delete(saved_event)
+        saved_event.is_saved = False
+        saved_event.modified_at = stored_now
+        saved_event.modified_by = user_uuid
         await database.commit()
     return None

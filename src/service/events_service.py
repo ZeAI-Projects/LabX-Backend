@@ -1,6 +1,7 @@
 import math
 import uuid
 from datetime import datetime, timezone
+from decimal import Decimal
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -36,6 +37,51 @@ def _event_status(event: Event, now: datetime) -> str | None:
     return "past"
 
 
+def _event_mode(event: Event) -> str | None:
+    event_format = getattr(getattr(event, "event_format", None), "name", "")
+    normalized_format = (
+        event_format.strip().lower().replace("-", "_").replace(" ", "_")
+    )
+    if normalized_format in {"online", "virtual", "webinar", "remote"}:
+        return "online"
+    if normalized_format in {"offline", "in_person", "inperson", "physical"}:
+        return "offline"
+    if getattr(event, "event_link_url", None):
+        return "online"
+    if getattr(event, "venue", None):
+        return "offline"
+    return None
+
+
+def _event_fee(event: Event) -> str:
+    fee_type = (getattr(event, "fee_type", None) or "").strip().lower()
+    fee_amount = getattr(event, "fee_amount", None)
+    is_paid = fee_type == "paid" or (
+        fee_amount is not None and Decimal(str(fee_amount)) > 0
+    )
+    if not is_paid:
+        return "Free"
+    if fee_amount is None:
+        return "Paid"
+    amount = Decimal(str(fee_amount))
+    formatted_amount = f"{amount:,.2f}"
+    return (
+        formatted_amount[:-3]
+        if formatted_amount.endswith(".00")
+        else formatted_amount
+    )
+
+
+def _event_location(event: Event, mode: str | None) -> str | None:
+    if mode is None:
+        return None
+    venue = getattr(event, "venue", None)
+    online = mode == "online"
+    if online:
+        return f"Online · {venue}" if venue else "Online"
+    return venue or "In person"
+
+
 def _event_card(
     event: Event,
     is_saved: bool | None,
@@ -50,6 +96,8 @@ def _event_card(
         if not isinstance(category, str):
             category = getattr(category, "name", None)
     event_format = getattr(getattr(event, "event_format", None), "name", None)
+    mode_of_event = _event_mode(event)
+    location = _event_location(event, mode_of_event)
     card: dict[str, Any] = {
         "event_uuid": str(event.id),
         "event_name": event.event_title,
@@ -64,16 +112,17 @@ def _event_card(
         ),
         "has_prizes": getattr(event, "has_prizes", None),
         "has_benefits": getattr(event, "has_benefits", None),
-        "is_sponsored": getattr(event, "is_sponsored", None),
+        "is_sponsored": bool(getattr(event, "is_sponsored", False)),
         "timezone": getattr(event, "timezone", None),
         "starts_at": _utc_iso(getattr(event, "starts_at", None)),
         "ends_at": _utc_iso(getattr(event, "ends_at", None)),
         "capacity": getattr(event, "capacity", None),
-        "available_places": None,
-        "participation_records_count": None,
-        "reminder_enabled": None,
     }
-    unsupported = ["mode_of_event"]
+    unsupported = []
+    if mode_of_event is None:
+        unsupported.append("mode_of_event")
+    else:
+        card["mode_of_event"] = mode_of_event
     if is_saved is None:
         unsupported.append("is_saved (saved-event schema unverified)")
     else:
@@ -93,6 +142,12 @@ def _event_card(
 
     if compact:
         return card, unsupported
+
+    card["fee"] = _event_fee(event)
+    if location is None:
+        unsupported.append("location")
+    else:
+        card["location"] = location
 
     if organizer_name is None:
         unsupported.append("organizer")
@@ -114,10 +169,6 @@ def _event_card(
         else:
             card["registration_expires_at"] = registration_expires_at
 
-    if event.venue is not None:
-        card["location"] = event.venue
-    else:
-        unsupported.append("location")
     card["venue"] = getattr(event, "venue", None)
     card["event_link_url"] = getattr(event, "event_link_url", None)
 
@@ -158,6 +209,9 @@ async def list_events(
     cards: list[dict[str, Any]] = []
     kpi["participation_records_count"] = None
     unsupported_fields = []
+    unsupported_fields.append(
+        "kpi.participation_records_count (no verified participation source)"
+    )
     if "saved_events_count" not in kpi:
         unsupported_fields.append(
             "kpi.saved_events_count (saved-event schema unverified)"
@@ -229,21 +283,25 @@ async def get_event_details(
         "email": organizer_email,
         "phone": None,
     }
-    details["schedule"] = {
-        "timezone": getattr(event, "timezone", None),
-        "starts_at": _utc_iso(getattr(event, "starts_at", None)),
-        "ends_at": _utc_iso(getattr(event, "ends_at", None)),
-        "registration_deadline": _utc_iso(
-            getattr(event, "registration_deadline", None)
-        ),
-    }
-    unsupported.extend(
-        (
-            "registration_channel",
-            "registration_note",
-            "saved_confirmation_message",
-            "registered_confirmation_message",
-        )
+    schedule_parts = []
+    starts_at = _utc_iso(getattr(event, "starts_at", None))
+    ends_at = _utc_iso(getattr(event, "ends_at", None))
+    if starts_at:
+        schedule_parts.append(f"Starts at {starts_at}")
+    if ends_at:
+        schedule_parts.append(f"Ends at {ends_at}")
+    details["schedule"] = (
+        {"display_text": "; ".join(schedule_parts)}
+        if schedule_parts
+        else None
+    )
+    details["registration_channel"] = "On LabX"
+    details["registration_note"] = None
+    details["saved_confirmation_message"] = (
+        "Event saved successfully." if is_saved else None
+    )
+    details["registered_confirmation_message"] = (
+        "You are registered for this event." if is_registered else None
     )
     return details, list(dict.fromkeys(unsupported))
 
