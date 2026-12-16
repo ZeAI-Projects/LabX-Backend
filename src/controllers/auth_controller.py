@@ -12,7 +12,6 @@ from src.models.schemas import (
     LoginRequest,
     SendOtpRequest,
     VerifyOtpRequest,
-    VerifyRecoverOtpRequest,
 )
 from src.service import auth_service
 from src.utils.helper_utils import send_auth_response, verify_jwt
@@ -188,9 +187,8 @@ async def verify_otp(
 
 async def send_otp(
     request: Request,
-    database: AsyncSession,
 ) -> JSONResponse:
-    """Send a signup verification OTP and return a consistent response."""
+    """Request a password recovery OTP and return a consistent response."""
     try:
         request_payload, parse_error = await read_json_body(request)
         if parse_error is not None:
@@ -211,17 +209,14 @@ async def send_otp(
                 data=None,
                 error=validation_error,
             )
-        await auth_service.send_otp(
-            database,
-            email=str(payload.email),
-        )
+        await auth_service.send_otp(email=str(payload.email))
         return send_auth_response(
             status.HTTP_200_OK,
-            "OTP sent successfully",
+            "If the account exists, a recovery OTP will be sent.",
             data={},
         )
     except ValueError as exc:
-        logger.warning("Signup OTP request rejected: %s", exc)
+        logger.warning("Password recovery OTP request rejected: %s", exc)
         return send_auth_response(
             status.HTTP_400_BAD_REQUEST,
             "Bad request",
@@ -229,7 +224,7 @@ async def send_otp(
             error=str(exc),
         )
     except auth_service.SupabaseAuthError as exc:
-        logger.warning("Supabase signup OTP request failed: %s", exc.message)
+        logger.warning("Supabase recovery OTP request failed: %s", exc.message)
         if exc.status_code == status.HTTP_429_TOO_MANY_REQUESTS:
             status_code = status.HTTP_429_TOO_MANY_REQUESTS
         elif exc.status_code < status.HTTP_500_INTERNAL_SERVER_ERROR:
@@ -238,22 +233,22 @@ async def send_otp(
             status_code = status.HTTP_500_INTERNAL_SERVER_ERROR
         return send_auth_response(
             status_code,
-            "OTP sending failed",
+            "Password recovery request failed",
             data=None,
             error=exc.message,
         )
     except Exception:
-        logger.exception("Unexpected error while sending signup OTP")
+        logger.exception("Unexpected error while requesting recovery OTP")
         return send_auth_response(
             status.HTTP_500_INTERNAL_SERVER_ERROR,
             "Internal server error",
             data=None,
-            error="OTP sending failed",
+            error="Password recovery request failed",
         )
 
 
 async def forget_password(request: Request) -> JSONResponse:
-    """Request a password recovery OTP and return a consistent response."""
+    """Verify a recovery OTP, update the password, and return a consistent response."""
     try:
         request_payload, parse_error = await read_json_body(request)
         if parse_error is not None:
@@ -274,23 +269,27 @@ async def forget_password(request: Request) -> JSONResponse:
                 data=None,
                 error=validation_error,
             )
-        await auth_service.forget_password(email=str(payload.email))
+        await auth_service.forget_password(
+            email=str(payload.email),
+            otp=payload.otp,
+            new_password=payload.new_password,
+        )
         return send_auth_response(
             status.HTTP_200_OK,
-            "Password recovery request accepted",
+            "Password updated successfully",
             data={},
         )
     except auth_service.SupabaseAuthError as exc:
-        logger.warning("Supabase password recovery request failed: %s", exc.message)
+        logger.warning("Supabase password reset failed: %s", exc.message)
         if exc.status_code == status.HTTP_429_TOO_MANY_REQUESTS:
             status_code = status.HTTP_429_TOO_MANY_REQUESTS
         elif exc.status_code < status.HTTP_500_INTERNAL_SERVER_ERROR:
-            status_code = status.HTTP_400_BAD_REQUEST
+            status_code = status.HTTP_401_UNAUTHORIZED
         else:
             status_code = status.HTTP_500_INTERNAL_SERVER_ERROR
         return send_auth_response(
             status_code,
-            "Password recovery request failed",
+            "Password reset failed",
             data=None,
             error=exc.message,
         )
@@ -300,81 +299,7 @@ async def forget_password(request: Request) -> JSONResponse:
             status.HTTP_500_INTERNAL_SERVER_ERROR,
             "Internal server error",
             data=None,
-            error="Password recovery request failed",
-        )
-
-
-async def verify_recover_otp(
-    request: Request,
-    database: AsyncSession,
-) -> JSONResponse:
-    """Verify a recovery OTP and reset the password without returning a token."""
-    try:
-        request_payload, parse_error = await read_json_body(request)
-        if parse_error is not None:
-            return send_auth_response(
-                status.HTTP_400_BAD_REQUEST,
-                "Bad request",
-                data=None,
-                error=parse_error,
-            )
-        payload, validation_error = validate_request_model(
-            request_payload,
-            VerifyRecoverOtpRequest,
-        )
-        if payload is None:
-            return send_auth_response(
-                status.HTTP_400_BAD_REQUEST,
-                "Bad request",
-                data=None,
-                error=validation_error,
-            )
-        await auth_service.verify_recover_otp(
-            database,
-            email=str(payload.email),
-            otp=payload.otp,
-            password=payload.password,
-        )
-        return send_auth_response(
-            status.HTTP_200_OK,
-            "Password recovery successful",
-            data={},
-        )
-    except ValueError as exc:
-        logger.warning("Password recovery rejected: %s", exc)
-        return send_auth_response(
-            status.HTTP_401_UNAUTHORIZED,
-            "Unauthorized",
-            data=None,
-            error=str(exc),
-        )
-    except auth_service.SupabaseAuthError as exc:
-        logger.warning("Supabase password recovery failed: %s", exc.message)
-        if exc.status_code == status.HTTP_429_TOO_MANY_REQUESTS:
-            status_code = status.HTTP_429_TOO_MANY_REQUESTS
-        elif exc.status_code in (
-            status.HTTP_400_BAD_REQUEST,
-            status.HTTP_401_UNAUTHORIZED,
-            status.HTTP_403_FORBIDDEN,
-        ):
-            status_code = status.HTTP_401_UNAUTHORIZED
-        elif exc.status_code < status.HTTP_500_INTERNAL_SERVER_ERROR:
-            status_code = status.HTTP_400_BAD_REQUEST
-        else:
-            status_code = status.HTTP_500_INTERNAL_SERVER_ERROR
-        return send_auth_response(
-            status_code,
-            "Password recovery failed",
-            data=None,
-            error=exc.message,
-        )
-    except Exception:
-        logger.exception("Unexpected error during password recovery")
-        return send_auth_response(
-            status.HTTP_500_INTERNAL_SERVER_ERROR,
-            "Internal server error",
-            data=None,
-            error="Password recovery failed",
+            error="Password reset failed",
         )
 
 

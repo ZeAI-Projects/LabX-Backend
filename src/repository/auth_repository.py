@@ -69,40 +69,20 @@ async def update_otp_verification(
     database: AsyncSession,
     *,
     email: str,
-    otp: str,
-) -> User | None:
-    try:
-        user = await get_user_by_email(database, email)
-        if user is None:
-            return None
-        user.otp_value = otp
-        user.otp_at = datetime.now(timezone.utc)
-        user.is_verified = True
-        user.modified_at = datetime.now(timezone.utc)
-        await database.commit()
-        await database.refresh(user)
-        return user
-    except Exception:
-        logger.exception("Failed to update OTP verification")
-        raise
-
-
-async def clear_password_recovery_state(
-    database: AsyncSession,
-    *,
-    email: str,
+    mark_verified: bool,
 ) -> User | None:
     try:
         user = await get_user_by_email(database, email)
         if user is None:
             return None
         user.otp_value = None
-        user.otp_at = None
-        user.is_verified = False
+        user.otp_at = datetime.now(timezone.utc)
+        if mark_verified:
+            user.is_verified = True
         user.modified_at = datetime.now(timezone.utc)
         await database.commit()
         await database.refresh(user)
         return user
     except Exception:
-        logger.exception("Failed to clear password recovery state")
+        logger.exception("Failed to update OTP verification")
         raise

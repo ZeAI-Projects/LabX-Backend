@@ -66,31 +66,10 @@ async def register(
 
 
 async def send_otp(
-    database: AsyncSession,
     *,
     email: str,
 ) -> None:
-    """Resend the Supabase signup OTP for an unverified local user."""
-    try:
-        user = await auth_repository.get_user_by_email(database, email)
-        if user is None:
-            raise ValueError("User not found")
-        if not user.is_active:
-            raise ValueError("User account is inactive")
-        await supabase_request(
-            "POST",
-            "/auth/v1/resend",
-            json={"type": "signup", "email": email},
-        )
-    except (SupabaseAuthError, ValueError):
-        raise
-    except Exception:
-        logger.exception("Unexpected error while sending signup OTP")
-        raise
-
-
-async def forget_password(*, email: str) -> None:
-    """Request a password recovery email from Supabase Auth."""
+    """Request a password recovery OTP from Supabase."""
     try:
         await supabase_request(
             "POST",
@@ -100,31 +79,28 @@ async def forget_password(*, email: str) -> None:
     except SupabaseAuthError:
         raise
     except Exception:
-        logger.exception("Password recovery request failed")
+        logger.exception("Unexpected error while requesting password recovery OTP")
         raise
 
 
-async def verify_recover_otp(
-    database: AsyncSession,
+async def forget_password(
     *,
     email: str,
     otp: str,
-    password: str,
+    new_password: str,
 ) -> None:
-    """Verify a recovery OTP and update the password in the same request."""
+    """Verify a recovery OTP and update the user's Supabase password."""
     try:
-        user = await auth_repository.get_user_by_email(database, email)
-        if user is None:
-            raise ValueError("User not found")
-        if not user.is_active:
-            raise ValueError("User account is inactive")
-
-        response = await supabase_request(
+        verification_response = await supabase_request(
             "POST",
             "/auth/v1/verify",
-            json={"email": email, "token": otp, "type": "recovery"},
+            json={
+                "email": email,
+                "token": otp,
+                "type": "recovery",
+            },
         )
-        access_token = response.get("access_token")
+        access_token = verification_response.get("access_token")
         if not isinstance(access_token, str) or not access_token:
             raise SupabaseAuthError(
                 502,
@@ -133,18 +109,10 @@ async def verify_recover_otp(
         await supabase_request(
             "PUT",
             "/auth/v1/user",
-            json={"password": password},
+            json={"password": new_password},
             authorization=f"Bearer {access_token}",
         )
-        updated_user = await auth_repository.clear_password_recovery_state(
-            database,
-            email=email,
-        )
-        if updated_user is None:
-            raise RuntimeError("User not found after password recovery")
     except SupabaseAuthError:
-        raise
-    except ValueError:
         raise
     except Exception:
         logger.exception("Password recovery failed")
@@ -156,22 +124,33 @@ async def verify_otp(
     *,
     email: str,
     otp: str,
-) -> User:
-    """Verify an email OTP with Supabase and update the local user record."""
+) -> None:
+    """Verify an email or recovery OTP and update local verification state."""
     try:
+        user = await auth_repository.get_user_by_email(database, email)
+        if user is None:
+            raise ValueError("User not found")
+        if not user.is_active:
+            raise ValueError("User account is inactive")
+
+        verification_type = "recovery" if user.is_verified else "email"
         await supabase_request(
             "POST",
             "/auth/v1/verify",
-            json={"email": email, "token": otp, "type": "signup"},
+            json={
+                "email": email,
+                "token": otp,
+                "type": verification_type,
+            },
         )
+
         user = await auth_repository.update_otp_verification(
             database,
             email=email,
-            otp=otp,
+            mark_verified=True,
         )
         if user is None:
             raise ValueError("User not found")
-        return user
     except (SupabaseAuthError, ValueError):
         raise
     except Exception:

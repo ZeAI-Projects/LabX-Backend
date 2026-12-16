@@ -20,20 +20,14 @@ class VerifyOtpRequest(BaseModel):
     otp: str = Field(pattern=r"^[0-9]{1,10}$")
 
 
-class VerifyRecoverOtpRequest(BaseModel):
-    email: EmailStr
-    otp: str = Field(pattern=r"^[0-9]{1,10}$")
-    password: str = Field(min_length=1)
-
-    model_config = ConfigDict(extra="forbid")
-
-
 class SendOtpRequest(BaseModel):
     email: EmailStr
 
 
 class ForgetPasswordRequest(BaseModel):
     email: EmailStr
+    otp: str = Field(pattern=r"^[0-9]{1,10}$")
+    new_password: str = Field(min_length=8)
 
     model_config = ConfigDict(extra="forbid")
 

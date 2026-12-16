@@ -1781,11 +1781,12 @@ paths:
     post:
       tags:
       - Authentication
-      summary: Send a password recovery OTP
+      summary: Verify recovery OTP and update password
       operationId: forgetPassword
       description: |-
-        Request a recovery email for the account. For OTP verification, configure the Supabase
-        Recovery email template to include the OTP token ({{ .Token }}).
+        Verify the recovery OTP with Supabase before updating the password. Request the recovery
+        OTP first through /send-otp. The Supabase access token is used internally and is not
+        returned.
 
         Example URL: http://localhost:8000/forget-password
       requestBody:
@@ -1796,21 +1797,25 @@ paths:
               $ref: '#/components/schemas/ForgetPasswordRequest'
             example:
               email: user@example.com
+              otp: '123456'
+              new_password: new-secure-password
       responses:
         '200':
-          description: Password recovery request accepted
+          description: Password updated successfully
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Envelope'
               example:
                 status: 200
-                message: Password recovery request accepted
+                message: Password updated successfully
                 data: {}
                 request_id: 550e8400-e29b-41d4-a716-446655440000
                 timestamp: '2026-12-10T04:35:00Z'
         '400':
           $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '429':
           $ref: '#/components/responses/TooManyRequests'
         '500':
@@ -1819,10 +1824,11 @@ paths:
     post:
       tags:
       - Authentication
-      summary: Send OTP to email address
+      summary: Send password recovery OTP
       operationId: sendOtp
       description: |-
-        Resend the signup verification OTP through Supabase for an existing, unverified local user.
+        Request a password recovery OTP through Supabase. The response is generic to avoid
+        disclosing whether the email address has an account.
 
         Example URL: http://localhost:8000/send-otp
       requestBody:
@@ -1835,14 +1841,14 @@ paths:
               email: user@example.com
       responses:
         '200':
-          description: OTP sent successfully
+          description: Password recovery request accepted
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Envelope'
               example:
                 status: 200
-                message: OTP sent successfully
+                message: If the account exists, a recovery OTP will be sent.
                 data: {}
                 request_id: 550e8400-e29b-41d4-a716-446655440000
                 timestamp: '2026-12-10T04:30:00Z'
@@ -1859,8 +1865,11 @@ paths:
       summary: Verify OTP
       operationId: verifyOtp
       description: |-
-        Verify the signup OTP for the supplied email address. A successful verification marks the
-        matching local user record as verified.
+        Verify the OTP for the supplied email address. The verification type is selected from the
+        local account state: unverified users use email verification, while verified users use
+        recovery verification. The local account is marked verified only after Supabase accepts
+        the OTP. The response does not include Supabase session tokens. Recovery verification
+        does not change the password; the request contract has no new-password field.
 
         Example URL: http://localhost:8000/verify-otp
       requestBody:
@@ -1885,47 +1894,6 @@ paths:
                 data: {}
                 request_id: 550e8400-e29b-41d4-a716-446655440000
                 timestamp: '2026-12-10T04:31:00Z'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '429':
-          $ref: '#/components/responses/TooManyRequests'
-        '500':
-          $ref: '#/components/responses/InternalServerError'
-  /verify-recover-otp:
-    post:
-      tags:
-      - Authentication
-      summary: Verify recovery OTP and reset password
-      operationId: verifyRecoverOtp
-      description: |-
-        Verify the recovery OTP with Supabase and update the password using the returned
-        recovery session internally. The Supabase access token is not returned. On success,
-        local OTP fields are cleared and the local verification flag is reset as specified.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/VerifyRecoverOtpRequest'
-            example:
-              email: user@example.com
-              otp: '123456'
-              password: new-secure-password
-      responses:
-        '200':
-          description: Password recovery successful
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Envelope'
-              example:
-                status: 200
-                message: Password recovery successful
-                data: {}
-                request_id: 550e8400-e29b-41d4-a716-446655440000
-                timestamp: '2026-12-16T04:35:00Z'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -3529,18 +3497,8 @@ components:
       type: object
       required:
       - email
-      properties:
-        email:
-          type: string
-          format: email
-          example: user@example.com
-      additionalProperties: false
-    VerifyRecoverOtpRequest:
-      type: object
-      required:
-      - email
       - otp
-      - password
+      - new_password
       properties:
         email:
           type: string
@@ -3550,10 +3508,9 @@ components:
           type: string
           pattern: '^[0-9]{1,10}$'
           example: '123456'
-        password:
+        new_password:
           type: string
-          minLength: 1
-          description: The new password, subject to the Supabase project's password policy.
+          minLength: 8
           example: new-secure-password
       additionalProperties: false
     SendOtpRequest:

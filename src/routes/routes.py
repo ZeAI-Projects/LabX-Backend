@@ -9,7 +9,6 @@ from src.controllers.auth_controller import (
     refresh_token,
     register,
     send_otp,
-    verify_recover_otp,
     verify_otp,
 )
 from src.models.schemas import (
@@ -21,7 +20,6 @@ from src.models.schemas import (
     SendOtpRequest,
     VerifyOtpRequest,
     VerifyOtpResponse,
-    VerifyRecoverOtpRequest,
 )
 
 router = APIRouter()
@@ -83,10 +81,9 @@ async def register_account(
 )
 async def send_account_otp(
     request: Request,
-    database: AsyncSession = Depends(get_db_session),
 ) -> JSONResponse:
-    """Send a signup verification OTP through the auth controller."""
-    return await send_otp(request=request, database=database)
+    """Request a password recovery OTP through the auth controller."""
+    return await send_otp(request=request)
 
 
 @router.post(
@@ -104,41 +101,14 @@ async def send_account_otp(
     },
     responses={
         400: {"model": AuthEnvelope},
-        429: {"model": AuthEnvelope},
-        500: {"model": AuthEnvelope},
-    },
-)
-async def forget_account_password(request: Request) -> JSONResponse:
-    """Request a password recovery OTP through the auth controller."""
-    return await forget_password(request=request)
-
-
-@router.post(
-    "/verify-recover-otp",
-    response_model=AuthEnvelope,
-    openapi_extra={
-        "requestBody": {
-            "required": True,
-            "content": {
-                "application/json": {
-                    "schema": VerifyRecoverOtpRequest.model_json_schema(),
-                },
-            },
-        },
-    },
-    responses={
-        400: {"model": AuthEnvelope},
         401: {"model": AuthEnvelope},
         429: {"model": AuthEnvelope},
         500: {"model": AuthEnvelope},
     },
 )
-async def verify_recover_otp_account(
-    request: Request,
-    database: AsyncSession = Depends(get_db_session),
-) -> JSONResponse:
-    """Verify a recovery OTP and reset the password."""
-    return await verify_recover_otp(request=request, database=database)
+async def forget_account_password(request: Request) -> JSONResponse:
+    """Verify a recovery OTP and update the account password."""
+    return await forget_password(request=request)
 
 
 @router.post(
