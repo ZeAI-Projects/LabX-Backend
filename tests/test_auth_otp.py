@@ -16,6 +16,7 @@ from src.utils.helper_utils import (
     get_jwt,
     verify_jwt,
 )
+from src.validators.auth_validations import validate_bearer_refresh_token
 
 
 def make_request(payload: dict[str, str]):
@@ -347,6 +348,13 @@ class AuthenticationOtpTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(verify_jwt(token)["token_type"], "refresh")
         with self.assertRaisesRegex(ValueError, "Invalid or expired"):
             verify_jwt("not-a-jwt")
+
+    def test_validate_bearer_refresh_token(self):
+        self.assertEqual(validate_bearer_refresh_token("Bearer refresh-token"), "refresh-token")
+        self.assertEqual(validate_bearer_refresh_token("bEaReR refresh-token "), "refresh-token")
+        self.assertIsNone(validate_bearer_refresh_token(""))
+        self.assertIsNone(validate_bearer_refresh_token("Basic token"))
+        self.assertIsNone(validate_bearer_refresh_token("Bearer "))
 
     async def test_refresh_controller_rejects_invalid_token(self):
         request = make_request({})

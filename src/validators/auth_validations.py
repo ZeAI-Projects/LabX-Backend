@@ -24,6 +24,13 @@ def validate_role(role: str) -> str | None:
     return None
 
 
+def validate_bearer_refresh_token(authorization: str) -> str | None:
+    if not authorization.lower().startswith("bearer "):
+        return None
+    refresh_token = authorization.split(" ", 1)[1].strip()
+    return refresh_token or None
+
+
 def validate_registration(
     payload: object,
 ) -> RegistrationPayload | str:

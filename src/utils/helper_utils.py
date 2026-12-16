@@ -2,12 +2,14 @@ import logging
 import re
 import uuid
 from datetime import datetime, timedelta, timezone
-from typing import Any
+from json import JSONDecodeError
+from typing import Any, TypeVar
 
 import httpx
 import jwt
-from fastapi import status
+from fastapi import Request, status
 from fastapi.responses import JSONResponse
+from pydantic import BaseModel, ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from config import get_settings
@@ -16,6 +18,33 @@ from src.repository import auth_repository
 
 
 logger = logging.getLogger(__name__)
+RequestSchema = TypeVar("RequestSchema", bound=BaseModel)
+
+
+async def read_json_body(
+    request: Request,
+) -> tuple[object | None, str | None]:
+    """Read a JSON request body, returning a client-facing parse error if invalid."""
+    try:
+        return await request.json(), None
+    except (JSONDecodeError, UnicodeDecodeError):
+        return None, "Request body must contain valid JSON"
+
+
+def validate_request_model(
+    payload: object,
+    schema: type[RequestSchema],
+) -> tuple[RequestSchema | None, str | None]:
+    """Validate a parsed request body against its Pydantic schema."""
+    try:
+        return schema.model_validate(payload), None
+    except ValidationError as exc:
+        errors = exc.errors(include_input=False)
+        details = "; ".join(
+            f"{'.'.join(str(part) for part in error['loc'])}: {error['msg']}"
+            for error in errors
+        )
+        return None, details or "Request body is invalid"
 
 
 class SupabaseAuthError(Exception):
@@ -197,19 +226,21 @@ def get_jwt(
 
 def verify_jwt(token: str) -> dict[str, Any]:
     """Decode an application JWT and validate its signature, expiry, and type."""
-    settings = get_settings()
     try:
+        settings = get_settings()
         claims = jwt.decode(
             token,
             settings.jwt_secret_key,
             algorithms=[settings.jwt_algorithm],
         )
-    except jwt.InvalidTokenError as exc:
+        if claims.get("token_type") not in {"access", "refresh"}:
+            raise ValueError("Invalid token type")
+        
+        return claims
+   
+    except Exception as exc:
+        logger.exception("Failed to verify JWT")
         raise ValueError("Invalid or expired token") from exc
-
-    if claims.get("token_type") not in {"access", "refresh"}:
-        raise ValueError("Invalid token type")
-    return claims
 
 
 def is_valid_uuid(value: str) -> bool:
