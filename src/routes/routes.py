@@ -9,20 +9,24 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from database import get_db_session
 from src.controllers.achievements_controller import get_achievements
-from src.controllers.chat_delete_controller import delete_chat
-from src.controllers.chat_detail_controller import get_chat_by_id
-from src.controllers.chat_rename_controller import rename_chat
-from src.controllers.chat_write_controller import (
+from src.controllers.chats_controller import (
     CHAT_WRITE_REQUEST_ADAPTER,
     create_or_update_chat,
+    delete_chat,
+    get_chat_by_id,
+    get_chats,
+    get_suggestions,
+    rename_chat,
 )
-from src.controllers.chats_controller import get_chats
-from src.controllers.suggestions_controller import get_suggestions
-from src.models.chat_detail_schemas import ChatDetailResponse
-from src.models.chat_delete_schemas import ChatDeleteResponse
-from src.models.chat_list_schemas import ChatListResponse
-from src.models.chat_rename_schemas import ChatRenameRequest, ChatRenameResponse
-from src.models.suggestion_schemas import ErrorResponse, SuggestionsResponse
+from src.models.chat_schemas import (
+    ChatDeleteResponse,
+    ChatDetailResponse,
+    ChatListResponse,
+    ChatRenameRequest,
+    ChatRenameResponse,
+    ErrorResponse,
+    SuggestionsResponse,
+)
 from src.utils.helper_utils import send_api_response
 
 POSTGRES_BIGINT_MAX = (1 << 63) - 1
