@@ -12,6 +12,7 @@ from src.models.events_schemas import (
     EventsRegistrationRequest,
     EventsSavedRequest,
 )
+from src.controllers.mock_identity import MOCK_USER_ID
 from src.repository.events_repository import SavedEventsTableUnavailable
 from src.service import events_service
 from src.utils.events_utils import events_error, events_success
@@ -23,7 +24,6 @@ logger = logging.getLogger(__name__)
 async def list_events(
     request: Request,
     database: AsyncSession,
-    user_uuid: uuid.UUID,
 ) -> JSONResponse:
     try:
         body = await request.json()
@@ -41,7 +41,7 @@ async def list_events(
         data, unsupported_fields = await events_service.list_events(
             database,
             parsed_request,
-            user_uuid,
+            MOCK_USER_ID,
         )
         message = "Events retrieved successfully"
         if unsupported_fields:
@@ -79,13 +79,12 @@ async def list_events(
 async def get_event_details(
     event_uuid: uuid.UUID,
     database: AsyncSession,
-    user_uuid: uuid.UUID,
 ) -> JSONResponse:
     try:
         details, unsupported_fields = await events_service.get_event_details(
             database,
             event_uuid,
-            user_uuid,
+            MOCK_USER_ID,
         )
         if details is None:
             return events_error(
@@ -122,7 +121,6 @@ async def get_event_details(
 async def register_event(
     request: Request,
     database: AsyncSession,
-    user_uuid: uuid.UUID,
 ) -> JSONResponse:
     try:
         try:
@@ -141,7 +139,7 @@ async def register_event(
         outcome, event_uuid = await events_service.register_event(
             database,
             parsed_request.event_uuid,
-            user_uuid,
+            MOCK_USER_ID,
         )
         status_code = 200 if outcome == "existing" else 201
         return events_success(
@@ -174,7 +172,6 @@ async def register_event(
 async def update_saved_event(
     request: Request,
     database: AsyncSession,
-    user_uuid: uuid.UUID,
 ) -> JSONResponse:
     try:
         body = await request.json()
@@ -196,7 +193,7 @@ async def update_saved_event(
         is_saved, saved_at = await events_service.update_saved_event(
             database,
             parsed_request.event_uuid,
-            user_uuid,
+            MOCK_USER_ID,
             parsed_request.is_saved,
         )
         data = {

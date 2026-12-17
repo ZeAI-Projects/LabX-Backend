@@ -4,7 +4,6 @@ from fastapi import APIRouter, Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.controllers.achievements_controller import get_achievements
-from src.controllers.employees_controller import get_employee_detail_by_id, get_employee_details
 from src.controllers.events_controller import (
     get_event_details,
     list_events,
@@ -12,9 +11,15 @@ from src.controllers.events_controller import (
     update_saved_event,
 )
 from database import get_db_session
-from src.utils.auth import get_authenticated_labx_user
+from src.models.events_schemas import (
+    EventsEventListRequest,
+    EventsRegistrationRequest,
+    EventsSavedRequest,
+    openapi_request_body,
+)
 
 router = APIRouter()
+api_v1_router = APIRouter()
 
 
 @router.get("/")
@@ -36,53 +41,42 @@ async def achievements(database: AsyncSession = Depends(get_db_session)):
     return await get_achievements(database)
 
 
-@router.get("/employee-details")
-async def employee_details(
-    request: Request,
-    database: AsyncSession = Depends(get_db_session),
-):
-    return await get_employee_details(request, database)
-
-
-@router.get("/employee-details/{employee_id}")
-async def employee_detail_by_id(
-    employee_id: uuid.UUID,
-    database: AsyncSession = Depends(get_db_session),
-):
-    return await get_employee_detail_by_id(employee_id, database)
-
-
-@router.post("/api/v1/events")
+@api_v1_router.post(
+    "/events",
+    openapi_extra=openapi_request_body(EventsEventListRequest),
+)
 async def events(
     request: Request,
     database: AsyncSession = Depends(get_db_session),
-    user_uuid: uuid.UUID = Depends(get_authenticated_labx_user),
 ):
-    return await list_events(request, database, user_uuid)
+    return await list_events(request, database)
 
 
-@router.get("/api/v1/events/{event_uuid}")
+@api_v1_router.get("/events/{event_uuid}")
 async def event_details(
     event_uuid: uuid.UUID,
     database: AsyncSession = Depends(get_db_session),
-    user_uuid: uuid.UUID = Depends(get_authenticated_labx_user),
 ):
-    return await get_event_details(event_uuid, database, user_uuid)
+    return await get_event_details(event_uuid, database)
 
 
-@router.post("/api/v1/events/registrations")
+@api_v1_router.post(
+    "/events/registrations",
+    openapi_extra=openapi_request_body(EventsRegistrationRequest),
+)
 async def events_registration(
     request: Request,
     database: AsyncSession = Depends(get_db_session),
-    user_uuid: uuid.UUID = Depends(get_authenticated_labx_user),
 ):
-    return await register_event(request, database, user_uuid)
+    return await register_event(request, database)
 
 
-@router.patch("/api/v1/events/saved")
+@api_v1_router.patch(
+    "/events/saved",
+    openapi_extra=openapi_request_body(EventsSavedRequest),
+)
 async def events_saved(
     request: Request,
     database: AsyncSession = Depends(get_db_session),
-    user_uuid: uuid.UUID = Depends(get_authenticated_labx_user),
 ):
-    return await update_saved_event(request, database, user_uuid)
+    return await update_saved_event(request, database)

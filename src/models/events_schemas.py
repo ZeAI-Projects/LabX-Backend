@@ -1,8 +1,44 @@
 import uuid
 from datetime import date, datetime
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
+
+
+def openapi_request_body(model: type[BaseModel]) -> dict[str, Any]:
+    schema = model.model_json_schema(mode="validation")
+    definitions = schema.pop("$defs", {})
+
+    def inline_references(value: Any) -> Any:
+        if isinstance(value, dict):
+            reference = value.get("$ref")
+            if isinstance(reference, str) and reference.startswith("#/$defs/"):
+                name = reference.rsplit("/", 1)[-1]
+                resolved = inline_references(definitions[name])
+                siblings = {
+                    key: inline_references(item)
+                    for key, item in value.items()
+                    if key != "$ref"
+                }
+                return {**resolved, **siblings}
+            return {
+                key: inline_references(item)
+                for key, item in value.items()
+            }
+        if isinstance(value, list):
+            return [inline_references(item) for item in value]
+        return value
+
+    return {
+        "requestBody": {
+            "required": True,
+            "content": {
+                "application/json": {
+                    "schema": inline_references(schema),
+                }
+            },
+        }
+    }
 
 
 class EventsErrorEnvelope(BaseModel):

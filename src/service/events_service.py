@@ -17,22 +17,29 @@ class UnsupportedEventFilters(ValueError):
         super().__init__("One or more requested filters are not supported by the schema")
 
 
-def _is_aware(value: datetime | None) -> bool:
-    return value is not None and value.tzinfo is not None and value.utcoffset() is not None
+def _as_utc(value: datetime | None) -> datetime | None:
+    if value is None:
+        return None
+    if value.tzinfo is None or value.utcoffset() is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc)
 
 
 def _utc_iso(value: datetime | None) -> str | None:
-    if not _is_aware(value):
+    normalized = _as_utc(value)
+    if normalized is None:
         return None
-    return value.astimezone(timezone.utc).isoformat().replace("+00:00", "Z")
+    return normalized.isoformat().replace("+00:00", "Z")
 
 
 def _event_status(event: Event, now: datetime) -> str | None:
-    if not _is_aware(event.starts_at) or not _is_aware(event.ends_at):
+    starts_at = _as_utc(event.starts_at)
+    ends_at = _as_utc(event.ends_at)
+    if starts_at is None or ends_at is None:
         return None
-    if event.starts_at > now:
+    if starts_at > now:
         return "upcoming"
-    if event.ends_at > now:
+    if ends_at > now:
         return "ongoing"
     return "past"
 
@@ -101,6 +108,7 @@ def _event_card(
     card: dict[str, Any] = {
         "event_uuid": str(event.id),
         "event_name": event.event_title,
+        "organizer": organizer_name,
         "category": category,
         "category_id": str(event.event_category_id) if getattr(event, "event_category_id", None) else None,
         "format": event_format,
@@ -149,11 +157,6 @@ def _event_card(
     else:
         card["location"] = location
 
-    if organizer_name is None:
-        unsupported.append("organizer")
-    else:
-        card["organizer"] = organizer_name
-
     card["is_registered"] = is_registered
     if event.description is not None:
         card["description"] = event.description
@@ -172,15 +175,6 @@ def _event_card(
     card["venue"] = getattr(event, "venue", None)
     card["event_link_url"] = getattr(event, "event_link_url", None)
 
-    if is_registered:
-        card["registration_status"] = "registered"
-    elif _is_aware(event.registration_deadline):
-        card["registration_status"] = (
-            "closed" if event.registration_deadline <= now else "open"
-        )
-    else:
-        unsupported.append("registration_status")
-
     return card, unsupported
 
 
@@ -189,6 +183,13 @@ async def list_events(
     request: EventsEventListRequest,
     user_uuid: uuid.UUID,
 ) -> tuple[dict[str, Any], list[str]]:
+    if request.filters.format is not None:
+        if not await events_repository.is_active_event_format(
+            database,
+            request.filters.format,
+        ):
+            raise UnsupportedEventFilters(["format"])
+
     events, total_items = await events_repository.list_events(
         database,
         request,
@@ -207,11 +208,7 @@ async def list_events(
     compact = request.scope in {"SAVED", "PAST_HISTORY", "COMPLETED_EVENTS"}
 
     cards: list[dict[str, Any]] = []
-    kpi["participation_records_count"] = None
     unsupported_fields = []
-    unsupported_fields.append(
-        "kpi.participation_records_count (no verified participation source)"
-    )
     if "saved_events_count" not in kpi:
         unsupported_fields.append(
             "kpi.saved_events_count (saved-event schema unverified)"
@@ -314,8 +311,6 @@ async def register_event(
     event = await events_repository.get_event(database, event_uuid)
     if event is None:
         raise LookupError("Event not found")
-    if event.guild_id is None:
-        raise ValueError("Event guild_id is not defined")
 
     existing = await events_repository.get_registration(
         database,

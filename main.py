@@ -1,11 +1,27 @@
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 import uvicorn
 
-from src.routes.routes import router
+from src.routes.routes import api_v1_router, router
+from src.utils.events_utils import events_error, validation_error_details
 
 
 app = FastAPI()
 app.include_router(router)
+app.include_router(api_v1_router, prefix="/api/v1")
+
+
+@app.exception_handler(RequestValidationError)
+async def handle_request_validation_error(
+    request: Request,
+    exc: RequestValidationError,
+):
+    return events_error(
+        status_code=422,
+        message="Request validation failed",
+        code="VALIDATION_ERROR",
+        details=validation_error_details(exc.errors()),
+    )
 
 
 if __name__ == "__main__":

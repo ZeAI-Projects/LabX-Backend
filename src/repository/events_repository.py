@@ -1,10 +1,10 @@
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import and_, func, or_, select, text, String
+from sqlalchemy import and_, func, inspect, or_, select, String
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import contains_eager
+from sqlalchemy.orm import Session, contains_eager
 
 from src.models.event_model import (
     Event,
@@ -23,38 +23,46 @@ class SavedEventsTableUnavailable(RuntimeError):
 
 
 async def _saved_events_schema_supported(database: AsyncSession) -> bool:
-    table_result = await database.execute(
-        text("SELECT to_regclass('public.saved_events')")
-    )
-    if table_result.scalar_one_or_none() is None:
-        return False
+    def schema_is_supported(sync_session: Session) -> bool:
+        inspector = inspect(sync_session.connection())
+        if not inspector.has_table("saved_events", schema="public"):
+            return False
 
-    foreign_keys = await database.execute(
-        text(
-            """
-            SELECT kcu.column_name, ccu.table_schema, ccu.table_name, ccu.column_name
-            FROM information_schema.table_constraints AS tc
-            JOIN information_schema.key_column_usage AS kcu
-              ON tc.constraint_name = kcu.constraint_name
-             AND tc.table_schema = kcu.table_schema
-            JOIN information_schema.constraint_column_usage AS ccu
-              ON tc.constraint_name = ccu.constraint_name
-             AND tc.table_schema = ccu.constraint_schema
-            WHERE tc.constraint_type = 'FOREIGN KEY'
-              AND tc.table_schema = 'public'
-              AND tc.table_name = 'saved_events'
-            """
+        foreign_keys = inspector.get_foreign_keys(
+            "saved_events",
+            schema="public",
+        )
+        confirmed = {
+            (
+                foreign_key["constrained_columns"][0],
+                foreign_key["referred_schema"] or "public",
+                foreign_key["referred_table"],
+                foreign_key["referred_columns"][0],
+            )
+            for foreign_key in foreign_keys
+            if len(foreign_key["constrained_columns"]) == 1
+            and len(foreign_key["referred_columns"]) == 1
+        }
+        required = {
+            ("event_id", "public", "events", "id"),
+            ("user_id", "public", "users", "id"),
+        }
+        return required.issubset(confirmed)
+
+    return await database.run_sync(schema_is_supported)
+
+
+async def is_active_event_format(
+    database: AsyncSession,
+    format_name: str,
+) -> bool:
+    result = await database.execute(
+        select(EventFormat.id).where(
+            EventFormat.name == format_name,
+            EventFormat.is_active.is_(True),
         )
     )
-    confirmed = {
-        tuple(row)
-        for row in foreign_keys.all()
-    }
-    required = {
-        ("event_id", "public", "events", "id"),
-        ("user_id", "public", "users", "id"),
-    }
-    return required.issubset(confirmed)
+    return result.scalar_one_or_none() is not None
 
 
 async def list_events(
@@ -63,7 +71,7 @@ async def list_events(
     user_uuid: uuid.UUID,
 ) -> tuple[list[Event], int]:
     """Fetch supported event fields for the requested scope and page."""
-    now = datetime.now(timezone.utc)
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
     filters = request.filters
     query = (
         select(Event)
@@ -93,8 +101,11 @@ async def list_events(
                 ),
             )
         )
-    if filters.format:
-        query = query.where(EventFormat.name.ilike(f"%{filters.format}%"))
+    if filters.format is not None:
+        query = query.where(
+            EventFormat.name == filters.format,
+            EventFormat.is_active.is_(True),
+        )
     if filters.location:
         query = query.where(Event.venue.ilike(f"%{filters.location}%"))
     if filters.start_date:
@@ -103,14 +114,16 @@ async def list_events(
         query = query.where(func.date(Event.ends_at) <= filters.end_date)
     if filters.eligibility:
         query = query.where(
-            Event.eligibility.ilike(f"%{filters.eligibility}%")
+            func.cast(Event.eligibility, String).ilike(
+                f"%{filters.eligibility}%"
+            )
         )
     if filters.fee:
         fee = filters.fee.strip().lower()
         if fee in {"free", "0", "no_fee"}:
             query = query.where(
                 or_(
-                    Event.fee_type.ilike("free"),
+                    Event.fee_type == "FREE",
                     Event.fee_amount.is_(None),
                     Event.fee_amount == 0,
                 )
@@ -118,12 +131,16 @@ async def list_events(
         elif fee in {"paid", "fee"}:
             query = query.where(
                 or_(
-                    Event.fee_type.ilike("paid"),
+                    Event.fee_type == "PAID",
                     Event.fee_amount > 0,
                 )
             )
         else:
-            query = query.where(Event.fee_type.ilike(f"%{filters.fee}%"))
+            query = query.where(
+                func.cast(Event.fee_type, String).ilike(
+                    f"%{filters.fee}%"
+                )
+            )
     if filters.prizes_and_benefits:
         value = filters.prizes_and_benefits.strip().lower()
         if value in {"true", "yes", "1", "prizes", "benefits", "both"}:
@@ -159,7 +176,6 @@ async def list_events(
             Event.id.in_(
                 select(EventRegistration.event_id).where(
                     EventRegistration.user_id == user_uuid,
-                    EventRegistration.registration_status == "REGISTERED",
                     EventRegistration.is_active.is_(True),
                 )
             ),
@@ -186,7 +202,6 @@ async def list_events(
             Event.id.in_(
                 select(EventRegistration.event_id).where(
                     EventRegistration.user_id == user_uuid,
-                    EventRegistration.registration_status == "REGISTERED",
                     EventRegistration.is_active.is_(True),
                 )
             ),
@@ -209,7 +224,7 @@ async def get_event_kpis(
     user_uuid: uuid.UUID,
 ) -> dict[str, int]:
     """Calculate KPIs backed by confirmed event and registration data."""
-    now = datetime.now(timezone.utc)
+    now = datetime.now(timezone.utc).replace(tzinfo=None)
     live_result = await database.execute(
         select(func.count(Event.id)).where(
             Event.is_active.is_(True),
@@ -222,13 +237,20 @@ async def get_event_kpis(
     registration_result = await database.execute(
         select(func.count(EventRegistration.id)).where(
             EventRegistration.user_id == user_uuid,
-            EventRegistration.registration_status == "REGISTERED",
             EventRegistration.is_active.is_(True),
+        )
+    )
+    participation_result = await database.execute(
+        select(func.count()).select_from(EventRegistration).where(
+            EventRegistration.user_id == user_uuid,
+            EventRegistration.is_active.is_(True),
+            EventRegistration.is_participated.is_(True),
         )
     )
     kpis = {
         "live_and_upcoming_count": live_result.scalar_one(),
         "my_registrations_count": registration_result.scalar_one(),
+        "participation_records_count": participation_result.scalar_one(),
     }
     if await _saved_events_schema_supported(database):
         saved_result = await database.execute(
@@ -256,7 +278,6 @@ async def get_event_user_states(
         select(EventRegistration.event_id).where(
             EventRegistration.event_id.in_(event_uuids),
             EventRegistration.user_id == user_uuid,
-            EventRegistration.registration_status == "REGISTERED",
             EventRegistration.is_active.is_(True),
         )
     )
@@ -338,7 +359,6 @@ async def get_registration(
         select(EventRegistration).where(
             EventRegistration.event_id == event_uuid,
             EventRegistration.user_id == user_uuid,
-            EventRegistration.registration_status == "REGISTERED",
             EventRegistration.is_active.is_(True),
         )
     )
@@ -349,8 +369,9 @@ async def create_registration(
     database: AsyncSession,
     event_uuid: uuid.UUID,
     user_uuid: uuid.UUID,
-    guild_uuid: uuid.UUID,
+    guild_uuid: uuid.UUID | None,
 ) -> bool:
+    stored_now = datetime.now(timezone.utc).replace(tzinfo=None)
     existing_result = await database.execute(
         select(EventRegistration).where(
             EventRegistration.event_id == event_uuid,
@@ -359,10 +380,11 @@ async def create_registration(
     )
     existing = existing_result.scalar_one_or_none()
     if existing is not None:
-        if existing.registration_status == "REGISTERED" and existing.is_active:
+        if existing.is_active:
             return False
-        existing.registration_status = "REGISTERED"
         existing.is_active = True
+        existing.modified_at = stored_now
+        existing.modified_by = user_uuid
         await database.commit()
         return True
 
@@ -371,8 +393,10 @@ async def create_registration(
         guild_id=guild_uuid,
         event_id=event_uuid,
         user_id=user_uuid,
-        registration_status="REGISTERED",
+        is_participated=False,
         is_active=True,
+        created_at=stored_now,
+        created_by=user_uuid,
     )
     database.add(registration)
     try:
@@ -389,10 +413,11 @@ async def create_registration(
         existing = existing_result.scalar_one_or_none()
         if existing is None:
             raise
-        if existing.registration_status == "REGISTERED" and existing.is_active:
+        if existing.is_active:
             return False
-        existing.registration_status = "REGISTERED"
         existing.is_active = True
+        existing.modified_at = stored_now
+        existing.modified_by = user_uuid
         await database.commit()
         return True
 
