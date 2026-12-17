@@ -150,5 +150,5 @@ async def create_or_update_chat(
             error="The requested user was not found or is inactive.",
         )
     except Exception as exc:
-        log_sanitized_exception(logger, "POST /api/v1/chats", request_id, exc)
+        log_sanitized_exception(logger, "create_or_update_chat", request_id, exc)
         return send_internal_error_response()

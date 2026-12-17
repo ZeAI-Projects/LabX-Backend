@@ -1,7 +1,9 @@
 import uuid
 
-from sqlalchemy import text
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+
+from src.models.orm_models import Roadmap
 
 
 async def has_owned_active_roadmap(
@@ -12,19 +14,12 @@ async def has_owned_active_roadmap(
 ) -> bool:
     """Return whether an active Roadmap belongs to the supplied user."""
     result = await database.execute(
-        text(
-            """
-            SELECT id
-            FROM public.roadmaps
-            WHERE id = :roadmap_uuid
-              AND user_id = :user_id
-              AND is_active IS TRUE
-            FOR SHARE
-            """
-        ),
-        {
-            "roadmap_uuid": roadmap_uuid,
-            "user_id": user_id,
-        },
+        select(Roadmap.id)
+        .where(
+            Roadmap.id == roadmap_uuid,
+            Roadmap.user_id == user_id,
+            Roadmap.is_active.is_(True),
+        )
+        .with_for_update(read=True)
     )
     return result.scalar_one_or_none() is not None

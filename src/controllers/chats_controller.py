@@ -40,7 +40,7 @@ async def get_chats(
         )
         if not await rollback_session(
             database,
-            operation="GET /api/v1/chats read cleanup",
+            operation="get_chats read cleanup",
             request_id=request_id,
         ):
             return send_internal_error_response()
@@ -52,7 +52,7 @@ async def get_chats(
     except InvalidUserSelectionError as exc:
         await rollback_session(
             database,
-            operation="GET /api/v1/chats invalid user cleanup",
+            operation="get_chats invalid user cleanup",
             request_id=request_id,
             original_exception=exc,
         )
@@ -64,9 +64,9 @@ async def get_chats(
     except Exception as exc:
         await rollback_session(
             database,
-            operation="GET /api/v1/chats error cleanup",
+            operation="get_chats error cleanup",
             request_id=request_id,
             original_exception=exc,
         )
-        log_sanitized_exception(logger, "GET /api/v1/chats", request_id, exc)
+        log_sanitized_exception(logger, "get_chats", request_id, exc)
         return send_internal_error_response()

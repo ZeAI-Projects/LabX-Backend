@@ -1,10 +1,23 @@
-import json
 import uuid
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import text
+from sqlalchemy import func, insert, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
+
+from src.models.orm_models import ChatSession
+
+
+def _chat_summary(chat_session: ChatSession) -> dict[str, Any]:
+    return {
+        "chat_uuid": str(chat_session.id),
+        "chat_name": chat_session.chat_name,
+        "description": chat_session.chat_description,
+        "roadmap_uuid": (
+            str(chat_session.roadmap_id) if chat_session.roadmap_id is not None else None
+        ),
+        "created_at": chat_session.created_at,
+    }
 
 
 async def get_owned_active_chat(
@@ -14,26 +27,28 @@ async def get_owned_active_chat(
 ) -> dict[str, Any] | None:
     """Return an active Chat owned by the supplied user for update."""
     result = await database.execute(
-        text(
-            """
-            SELECT
-                cs.id AS chat_uuid,
-                cs.chat_name,
-                cs.chat_description AS description,
-                cs.roadmap_id AS roadmap_uuid,
-                cs.created_at,
-                cs.context
-            FROM public.chat_sessions AS cs
-            WHERE cs.id = :chat_id
-              AND cs.user_id = :user_id
-              AND cs.is_active IS TRUE
-            FOR UPDATE
-            """
-        ),
-        {"chat_id": chat_id, "user_id": user_id},
+        select(ChatSession)
+        .where(
+            ChatSession.id == chat_id,
+            ChatSession.user_id == user_id,
+            ChatSession.is_active.is_(True),
+        )
+        .with_for_update()
     )
-    row = result.mappings().first()
-    return dict(row) if row is not None else None
+    chat_session = result.scalar_one_or_none()
+    if chat_session is None:
+        return None
+
+    return {
+        "chat_uuid": str(chat_session.id),
+        "chat_name": chat_session.chat_name,
+        "description": chat_session.chat_description,
+        "roadmap_uuid": (
+            str(chat_session.roadmap_id) if chat_session.roadmap_id is not None else None
+        ),
+        "created_at": chat_session.created_at,
+        "context": chat_session.context,
+    }
 
 
 async def insert_chat(
@@ -49,60 +64,24 @@ async def insert_chat(
 ) -> dict[str, Any]:
     """Insert a Chat and return its public summary."""
     result = await database.execute(
-        text(
-            """
-            INSERT INTO public.chat_sessions (
-                id,
-                user_id,
-                chat_name,
-                chat_description,
-                context,
-                roadmap_id,
-                last_message_at,
-                is_active,
-                created_at,
-                created_by,
-                modified_at,
-                modified_by
-            )
-            VALUES (
-                :chat_id,
-                :user_id,
-                :chat_name,
-                :description,
-                CAST(:context AS jsonb),
-                :roadmap_uuid,
-                :last_message_at,
-                TRUE,
-                NOW(),
-                :user_id,
-                NOW(),
-                :user_id
-            )
-            RETURNING
-                id AS chat_uuid,
-                chat_name,
-                chat_description AS description,
-                roadmap_id AS roadmap_uuid,
-                created_at
-            """
-        ),
-        {
-            "chat_id": chat_id,
-            "user_id": user_id,
-            "chat_name": chat_name,
-            "description": description,
-            "roadmap_uuid": roadmap_uuid,
-            "context": json.dumps(context),
-            "last_message_at": last_message_at,
-        },
+        insert(ChatSession)
+        .values(
+            id=chat_id,
+            user_id=user_id,
+            chat_name=chat_name,
+            chat_description=description,
+            context=context,
+            roadmap_id=roadmap_uuid,
+            last_message_at=last_message_at,
+            is_active=True,
+            created_at=func.now(),
+            created_by=user_id,
+            modified_at=func.now(),
+            modified_by=user_id,
+        )
+        .returning(ChatSession)
     )
-    row = result.mappings().one()
-    chat = dict(row)
-    chat["chat_uuid"] = str(chat["chat_uuid"])
-    if chat["roadmap_uuid"] is not None:
-        chat["roadmap_uuid"] = str(chat["roadmap_uuid"])
-    return chat
+    return _chat_summary(result.scalar_one())
 
 
 async def update_chat(
@@ -117,43 +96,24 @@ async def update_chat(
     update_roadmap: bool = False,
 ) -> dict[str, Any]:
     """Replace a Chat's name and conversation, returning its public summary."""
-    roadmap_update = "roadmap_id = :roadmap_uuid," if update_roadmap else ""
-    parameters: dict[str, Any] = {
-        "chat_id": chat_id,
-        "user_id": user_id,
+    values: dict[str, Any] = {
         "chat_name": chat_name,
-        "context": json.dumps(context),
+        "context": context,
         "last_message_at": last_message_at,
+        "modified_at": func.now(),
+        "modified_by": user_id,
     }
     if update_roadmap:
-        parameters["roadmap_uuid"] = roadmap_uuid
+        values["roadmap_id"] = roadmap_uuid
 
     result = await database.execute(
-        text(
-            f"""
-            UPDATE public.chat_sessions
-            SET chat_name = :chat_name,
-                context = CAST(:context AS jsonb),
-                last_message_at = :last_message_at,
-                {roadmap_update}
-                modified_at = NOW(),
-                modified_by = :user_id
-            WHERE id = :chat_id
-              AND user_id = :user_id
-              AND is_active IS TRUE
-            RETURNING
-                id AS chat_uuid,
-                chat_name,
-                chat_description AS description,
-                roadmap_id AS roadmap_uuid,
-                created_at
-            """
-        ),
-        parameters,
+        update(ChatSession)
+        .where(
+            ChatSession.id == chat_id,
+            ChatSession.user_id == user_id,
+            ChatSession.is_active.is_(True),
+        )
+        .values(**values)
+        .returning(ChatSession)
     )
-    row = result.mappings().one()
-    chat = dict(row)
-    chat["chat_uuid"] = str(chat["chat_uuid"])
-    if chat["roadmap_uuid"] is not None:
-        chat["roadmap_uuid"] = str(chat["roadmap_uuid"])
-    return chat
+    return _chat_summary(result.scalar_one())

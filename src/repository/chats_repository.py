@@ -1,8 +1,10 @@
 import uuid
 from typing import Any
 
-from sqlalchemy import text
+from sqlalchemy import Text, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+
+from src.models.orm_models import ChatSession, User
 
 
 async def get_chats(
@@ -15,57 +17,52 @@ async def get_chats(
     user_id: uuid.UUID,
 ) -> tuple[list[dict[str, Any]], int]:
     """Fetch active user Chat summaries and their matching total count."""
-    from_where = """
-        FROM public.chat_sessions AS cs
-        JOIN public.users AS u ON u.id = cs.user_id
-        WHERE u.is_active IS TRUE
-          AND cs.is_active IS TRUE
-    """
-    from_where += "\n          AND cs.user_id = :user_id"
-    parameters: dict[str, Any] = {
-        "limit": limit,
-        "offset": offset,
-        "user_id": user_id,
-    }
-
+    filters = [
+        User.is_active.is_(True),
+        ChatSession.is_active.is_(True),
+        ChatSession.user_id == user_id,
+    ]
     if search and search.strip():
-        from_where += """
-          AND (
-              cs.chat_name ILIKE :search_pattern
-              OR cs.chat_description ILIKE :search_pattern
-              OR cs.context::text ILIKE :search_pattern
-          )
-        """
-        parameters["search_pattern"] = f"%{search.strip()}%"
+        search_pattern = f"%{search.strip()}%"
+        filters.append(
+            ChatSession.chat_name.ilike(search_pattern)
+            | ChatSession.chat_description.ilike(search_pattern)
+            | ChatSession.context.cast(Text).ilike(search_pattern)
+        )
 
+    join_condition = User.id == ChatSession.user_id
     total_count = await database.scalar(
-        text(f"SELECT COUNT(*) {from_where}"),
-        parameters,
+        select(func.count())
+        .select_from(ChatSession)
+        .join(User, join_condition)
+        .where(*filters)
     )
 
     sort_columns = {
-        "chat_name": "cs.chat_name",
-        "description": "cs.chat_description",
-        "created_at": "cs.created_at",
+        "chat_name": ChatSession.chat_name,
+        "description": ChatSession.chat_description,
+        "created_at": ChatSession.created_at,
     }
     sort_column = sort_columns[sort_by]
-    direction = sort_order.upper()
+    sort_direction = sort_order.upper()
+    order_expression = {
+        "ASC": sort_column.asc(),
+        "DESC": sort_column.desc(),
+    }[sort_direction]
 
     result = await database.execute(
-        text(
-            f"""
-            SELECT
-                cs.id AS chat_uuid,
-                cs.chat_name,
-                cs.chat_description AS description,
-                cs.roadmap_id AS roadmap_uuid,
-                cs.created_at
-            {from_where}
-            ORDER BY {sort_column} {direction}, cs.id ASC
-            LIMIT :limit OFFSET :offset
-            """
-        ),
-        parameters,
+        select(
+            ChatSession.id.label("chat_uuid"),
+            ChatSession.chat_name,
+            ChatSession.chat_description.label("description"),
+            ChatSession.roadmap_id.label("roadmap_uuid"),
+            ChatSession.created_at,
+        )
+        .join(User, join_condition)
+        .where(*filters)
+        .order_by(order_expression, ChatSession.id.asc())
+        .limit(limit)
+        .offset(offset)
     )
 
     chats = []

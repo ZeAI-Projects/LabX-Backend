@@ -51,5 +51,5 @@ async def delete_chat(
             error="The requested user was not found or is inactive.",
         )
     except Exception as exc:
-        log_sanitized_exception(logger, "DELETE /api/v1/chats/{chatId}", request_id, exc)
+        log_sanitized_exception(logger, "delete_chat", request_id, exc)
         return send_internal_error_response()

@@ -33,7 +33,7 @@ async def get_chat_by_id(
         )
         if not await rollback_session(
             database,
-            operation="GET /api/v1/chats/{chatId} read cleanup",
+            operation="get_chat_by_id read cleanup",
             request_id=request_id,
         ):
             return send_api_response(
@@ -55,7 +55,7 @@ async def get_chat_by_id(
     except InvalidUserSelectionError as exc:
         await rollback_session(
             database,
-            operation="GET /api/v1/chats/{chatId} invalid user cleanup",
+            operation="get_chat_by_id invalid user cleanup",
             request_id=request_id,
             original_exception=exc,
         )
@@ -67,12 +67,12 @@ async def get_chat_by_id(
     except DatabaseConnectionError as exc:
         await rollback_session(
             database,
-            operation="GET /api/v1/chats/{chatId} database error cleanup",
+            operation="get_chat_by_id database error cleanup",
             request_id=request_id,
             original_exception=exc,
         )
         log_sanitized_exception(
-            logger, "GET /api/v1/chats/{chatId} database failure", request_id, exc
+            logger, "get_chat_by_id database failure", request_id, exc
         )
         return send_api_response(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -82,12 +82,12 @@ async def get_chat_by_id(
     except InvalidChatConversationError as exc:
         await rollback_session(
             database,
-            operation="GET /api/v1/chats/{chatId} invalid data cleanup",
+            operation="get_chat_by_id invalid data cleanup",
             request_id=request_id,
             original_exception=exc,
         )
         log_sanitized_exception(
-            logger, "GET /api/v1/chats/{chatId} invalid persisted data", request_id, exc
+            logger, "get_chat_by_id invalid persisted data", request_id, exc
         )
         return send_api_response(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
@@ -97,11 +97,11 @@ async def get_chat_by_id(
     except Exception as exc:
         await rollback_session(
             database,
-            operation="GET /api/v1/chats/{chatId} error cleanup",
+            operation="get_chat_by_id error cleanup",
             request_id=request_id,
             original_exception=exc,
         )
-        log_sanitized_exception(logger, "GET /api/v1/chats/{chatId}", request_id, exc)
+        log_sanitized_exception(logger, "get_chat_by_id", request_id, exc)
         return send_api_response(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             message="Internal Server Error",

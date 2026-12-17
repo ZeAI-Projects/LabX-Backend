@@ -1,7 +1,9 @@
 import uuid
 
-from sqlalchemy import text
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+
+from src.models.orm_models import User
 
 
 async def get_active_user_id(
@@ -10,15 +12,11 @@ async def get_active_user_id(
 ) -> uuid.UUID | None:
     """Return the requested active Chat user ID, if it exists."""
     result = await database.execute(
-        text(
-            """
-            SELECT id
-            FROM public.users
-            WHERE id = :user_id
-              AND is_active IS TRUE
-            FOR SHARE
-            """
-        ),
-        {"user_id": user_id},
+        select(User.id)
+        .where(
+            User.id == user_id,
+            User.is_active.is_(True),
+        )
+        .with_for_update(read=True)
     )
     return result.scalar_one_or_none()

@@ -1,8 +1,10 @@
 import uuid
 from typing import Any
 
-from sqlalchemy import text
+from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
+
+from src.models.orm_models import ChatSession
 
 
 async def rename_owned_active_chat(
@@ -14,33 +16,25 @@ async def rename_owned_active_chat(
 ) -> dict[str, Any] | None:
     """Rename an active Chat owned by the supplied user."""
     result = await database.execute(
-        text(
-            """
-            UPDATE public.chat_sessions
-            SET chat_name = :chat_name
-            WHERE id = :chat_id
-              AND user_id = :user_id
-              AND is_active IS TRUE
-            RETURNING
-                id AS chat_uuid,
-                chat_name,
-                chat_description AS description,
-                roadmap_id AS roadmap_uuid,
-                created_at
-            """
-        ),
-        {
-            "chat_id": chat_id,
-            "user_id": user_id,
-            "chat_name": chat_name,
-        },
+        update(ChatSession)
+        .where(
+            ChatSession.id == chat_id,
+            ChatSession.user_id == user_id,
+            ChatSession.is_active.is_(True),
+        )
+        .values(chat_name=chat_name)
+        .returning(ChatSession)
     )
-    row = result.mappings().first()
-    if row is None:
+    chat_session = result.scalar_one_or_none()
+    if chat_session is None:
         return None
 
-    chat = dict(row)
-    chat["chat_uuid"] = str(chat["chat_uuid"])
-    if chat["roadmap_uuid"] is not None:
-        chat["roadmap_uuid"] = str(chat["roadmap_uuid"])
-    return chat
+    return {
+        "chat_uuid": str(chat_session.id),
+        "chat_name": chat_session.chat_name,
+        "description": chat_session.chat_description,
+        "roadmap_uuid": (
+            str(chat_session.roadmap_id) if chat_session.roadmap_id is not None else None
+        ),
+        "created_at": chat_session.created_at,
+    }

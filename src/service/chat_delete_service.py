@@ -14,7 +14,7 @@ async def delete_chat(
     user_id: uuid.UUID,
 ) -> uuid.UUID | None:
     """Soft-delete an active Chat owned by the supplied active user."""
-    async with transactional_session(database, operation="DELETE /api/v1/chats/{chatId}"):
+    async with transactional_session(database, operation="delete_chat"):
         user_id = await chat_user_service.validate_requested_user_id(
             database=database,
             user_id=user_id,

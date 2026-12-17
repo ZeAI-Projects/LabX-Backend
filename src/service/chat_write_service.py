@@ -144,7 +144,7 @@ async def create_or_update_chat(
     user_id: uuid.UUID,
 ) -> tuple[dict[str, Any], bool]:
     """Create a new Chat or replace an existing Chat conversation."""
-    async with transactional_session(database, operation="POST /api/v1/chats"):
+    async with transactional_session(database, operation="create_or_update_chat"):
         user_id = await chat_user_service.validate_requested_user_id(
             database=database,
             user_id=user_id,

@@ -78,5 +78,5 @@ async def rename_chat(
             error="The requested user was not found or is inactive.",
         )
     except Exception as exc:
-        log_sanitized_exception(logger, "PATCH /api/v1/chats/{chatId}", request_id, exc)
+        log_sanitized_exception(logger, "rename_chat", request_id, exc)
         return send_internal_error_response()

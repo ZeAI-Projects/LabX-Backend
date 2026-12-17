@@ -16,7 +16,7 @@ async def rename_chat(
     chat_name: str,
 ) -> dict[str, Any] | None:
     """Rename an active Chat owned by the supplied active user."""
-    async with transactional_session(database, operation="PATCH /api/v1/chats/{chatId}"):
+    async with transactional_session(database, operation="rename_chat"):
         user_id = await chat_user_service.validate_requested_user_id(
             database=database,
             user_id=user_id,

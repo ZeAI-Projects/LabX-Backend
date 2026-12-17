@@ -2,10 +2,11 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import text
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.exceptions import DatabaseConnectionError, InvalidChatConversationError
+from src.models.orm_models import ChatSession, User
 
 
 def _parse_conversation(context: Any) -> list[dict[str, Any]]:
@@ -109,28 +110,18 @@ async def get_chat_by_id(
     user_id: uuid.UUID,
 ) -> dict[str, Any] | None:
     """Fetch an active user Chat and parse its stored conversation."""
-    query = text(
-        """
-        SELECT
-            cs.id AS chat_uuid,
-            cs.chat_name,
-            cs.chat_description AS description,
-            cs.roadmap_id AS roadmap_uuid,
-            cs.created_at,
-            cs.context
-        FROM public.chat_sessions AS cs
-        JOIN public.users AS u ON u.id = cs.user_id
-        WHERE cs.id = :chat_id
-          AND cs.is_active IS TRUE
-          AND u.is_active IS TRUE
-          AND cs.user_id = :user_id
-        """
+    query = (
+        select(ChatSession)
+        .join(User, User.id == ChatSession.user_id)
+        .where(
+            ChatSession.id == chat_id,
+            ChatSession.is_active.is_(True),
+            User.is_active.is_(True),
+            ChatSession.user_id == user_id,
+        )
     )
     try:
-        result = await database.execute(
-            query,
-            {"chat_id": chat_id, "user_id": user_id},
-        )
+        result = await database.execute(query)
     except Exception as exc:
         from sqlalchemy.exc import InterfaceError, OperationalError, TimeoutError
 
@@ -141,13 +132,19 @@ async def get_chat_by_id(
             raise DatabaseConnectionError() from exc
         raise
 
-    row = result.mappings().first()
-    if row is None:
+    chat_session = result.scalar_one_or_none()
+    if chat_session is None:
         return None
 
-    chat = dict(row)
-    chat["chat_uuid"] = str(chat["chat_uuid"])
-    if chat["roadmap_uuid"] is not None:
-        chat["roadmap_uuid"] = str(chat["roadmap_uuid"])
+    chat = {
+        "chat_uuid": str(chat_session.id),
+        "chat_name": chat_session.chat_name,
+        "description": chat_session.chat_description,
+        "roadmap_uuid": (
+            str(chat_session.roadmap_id) if chat_session.roadmap_id is not None else None
+        ),
+        "created_at": chat_session.created_at,
+        "context": chat_session.context,
+    }
     chat["chat_conversation"] = _parse_conversation(chat.pop("context"))
     return chat

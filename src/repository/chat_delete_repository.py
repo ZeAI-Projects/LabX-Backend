@@ -1,7 +1,9 @@
 import uuid
 
-from sqlalchemy import text
+from sqlalchemy import func, update
 from sqlalchemy.ext.asyncio import AsyncSession
+
+from src.models.orm_models import ChatSession
 
 
 async def soft_delete_owned_active_chat(
@@ -12,21 +14,17 @@ async def soft_delete_owned_active_chat(
 ) -> uuid.UUID | None:
     """Soft-delete an active Chat owned by the supplied user."""
     result = await database.execute(
-        text(
-            """
-            UPDATE public.chat_sessions
-            SET is_active = FALSE,
-                modified_at = NOW(),
-                modified_by = :user_id
-            WHERE id = :chat_id
-              AND user_id = :user_id
-              AND is_active IS TRUE
-            RETURNING id
-            """
-        ),
-        {
-            "chat_id": chat_id,
-            "user_id": user_id,
-        },
+        update(ChatSession)
+        .where(
+            ChatSession.id == chat_id,
+            ChatSession.user_id == user_id,
+            ChatSession.is_active.is_(True),
+        )
+        .values(
+            is_active=False,
+            modified_at=func.now(),
+            modified_by=user_id,
+        )
+        .returning(ChatSession.id)
     )
     return result.scalar_one_or_none()
