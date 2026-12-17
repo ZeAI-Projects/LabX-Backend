@@ -339,6 +339,12 @@ class AuthenticationOtpTests(unittest.IsolatedAsyncioTestCase):
             {"email", "otp"},
         )
 
+    def test_forget_password_request_requires_email_otp_and_new_password(self):
+        self.assertEqual(
+            set(schemas.ForgetPasswordRequest.model_fields),
+            {"email", "otp", "new_password"},
+        )
+
     def test_jwt_validation_accepts_valid_token_and_rejects_invalid_token(self):
         token = get_jwt(
             {"user_id": "00000000-0000-0000-0000-000000000001"},

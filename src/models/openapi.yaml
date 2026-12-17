@@ -1788,7 +1788,7 @@ paths:
         OTP first through /send-otp. The Supabase access token is used internally and is not
         returned.
 
-        Example URL: http://localhost:8000/forget-password
+        Example URL: http://localhost:8000/api/v1/forget-password
       requestBody:
         required: true
         content:
@@ -1830,7 +1830,7 @@ paths:
         Request a password recovery OTP through Supabase. The response is generic to avoid
         disclosing whether the email address has an account.
 
-        Example URL: http://localhost:8000/send-otp
+        Example URL: http://localhost:8000/api/v1/send-otp
       requestBody:
         required: true
         content:
@@ -1871,7 +1871,7 @@ paths:
         the OTP. The response does not include Supabase session tokens. Recovery verification
         does not change the password; the request contract has no new-password field.
 
-        Example URL: http://localhost:8000/verify-otp
+        Example URL: http://localhost:8000/api/v1/verify-otp
       requestBody:
         required: true
         content:
