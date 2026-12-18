@@ -6,8 +6,7 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.models.event_model import Event
-from src.models.events_schemas import EventsEventListRequest
+from src.models.events_schemas import Event, EventsEventListRequest
 from src.repository import events_repository
 
 

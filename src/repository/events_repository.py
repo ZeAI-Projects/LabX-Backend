@@ -6,16 +6,16 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Session, contains_eager
 
-from src.models.event_model import (
+from src.models.events_schemas import (
     Event,
     EventCategory,
     EventFormat,
     EventOrganizer,
     EventRegistration,
+    EventsEventListRequest,
     SavedEvent,
+    User,
 )
-from src.models.events_schemas import EventsEventListRequest
-from src.models.user_model import User
 
 
 class SavedEventsTableUnavailable(RuntimeError):

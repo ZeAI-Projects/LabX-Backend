@@ -2,8 +2,9 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 import uvicorn
 
+from src.controllers.events_controller import events_error
 from src.routes.routes import api_v1_router, router
-from src.utils.events_utils import events_error, validation_error_details
+from src.utils.helper_utils import validation_error_details
 
 
 app = FastAPI()

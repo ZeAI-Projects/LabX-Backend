@@ -1,6 +1,7 @@
 import json
 import logging
 import uuid
+from datetime import datetime, timezone
 
 from fastapi import Request
 from fastapi.responses import JSONResponse
@@ -12,13 +13,42 @@ from src.models.events_schemas import (
     EventsRegistrationRequest,
     EventsSavedRequest,
 )
-from src.controllers.mock_identity import MOCK_USER_ID
 from src.repository.events_repository import SavedEventsTableUnavailable
 from src.service import events_service
-from src.utils.events_utils import events_error, events_success
 
 
 logger = logging.getLogger(__name__)
+
+MOCK_USER_ID = uuid.UUID("8e8f55d4-0f9c-4b79-86ea-0f59a4b99ded")
+
+
+def events_success(status_code: int, message: str, data) -> JSONResponse:
+    return JSONResponse(
+        status_code=status_code,
+        content={
+            "status": status_code,
+            "message": message,
+            "data": data,
+            "request_id": str(uuid.uuid4()),
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+        },
+    )
+
+
+def events_error(status_code: int, message: str, code: str, details=None) -> JSONResponse:
+    return JSONResponse(
+        status_code=status_code,
+        content={
+            "status": status_code,
+            "message": message,
+            "error": {
+                "code": code,
+                "details": {} if details is None else details,
+            },
+            "request_id": str(uuid.uuid4()),
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+        },
+    )
 
 
 async def list_events(
