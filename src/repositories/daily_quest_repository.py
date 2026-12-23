@@ -71,6 +71,7 @@ async def submit_daily_quest(
             quest_uuid=quest_uuid,
             user_uuid=user_id,
             user_quest_description=quest_description,
+            labx_coins=quest.reward,
             is_active=True,
             created_at=datetime.utcnow(),
             created_by=user_id,

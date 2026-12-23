@@ -96,6 +96,12 @@ class UserQuest(base):
         nullable=True,
     )
 
+    labx_coins: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        server_default=text("0"),
+    )
+
     is_active: Mapped[bool] = mapped_column(
         Boolean,
         nullable=False,

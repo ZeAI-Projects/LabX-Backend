@@ -25,7 +25,7 @@ from src.utils.helper_utils import send_api_error_response
 logger = logging.getLogger(__name__)
 
 MOCK_USER_ID = uuid.UUID(
-    "8e8f55d4-0f9c-4b79-86ea-0f59a4b99ded"
+    "31b3e1f7-b781-49d9-9139-8bc18d336eaa"
 )
 
 

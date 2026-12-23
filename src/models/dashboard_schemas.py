@@ -8,9 +8,9 @@ from pydantic import BaseModel, ConfigDict
 class DashboardDashboardKPI(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
-    daily_quest: str | None = None
+    daily_quest: int = 0
     labx_points: int
-    labx_coins: int | None = None
+    labx_coins: int = 0
     global_rank: int | None = None
     domain_rank: int | None = None
 

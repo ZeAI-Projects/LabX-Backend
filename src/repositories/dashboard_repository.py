@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.exceptions import DashboardForbiddenError
 from src.models.achievement_model import Achievement, UserAchievement
+from src.models.daily_quest_model import UserQuest
 from src.models.dashboard_models import (
     Domain,
     FounderAssessment,
@@ -22,7 +23,6 @@ from src.models.dashboard_models import (
     User,
     UserRole,
 )
-
 
 logger = logging.getLogger(__name__)
 
@@ -85,7 +85,6 @@ async def get_dashboard_context(
 
             if selected_roadmap is None:
                 return None
-
         else:
             selected_roadmap = (
                 roadmaps[0] if roadmaps else None
@@ -120,12 +119,52 @@ async def get_kpi(
     """Fetch Dashboard KPI information."""
 
     try:
-        # Daily Quest completion is unavailable
-        # in the approved database schema.
-        daily_quest = None
+        # Count unique completed Daily Quests.
+        daily_quest_result = await database.execute(
+            select(
+                func.count(
+                    func.distinct(UserQuest.quest_uuid)
+                )
+            ).where(
+                UserQuest.user_uuid == user.id,
+                UserQuest.is_active.is_(True),
+            )
+        )
 
-        # Global rank:
-        # Count distinct higher point values.
+        daily_quest = int(
+            daily_quest_result.scalar_one()
+        )
+
+        logger.info(
+            "Dashboard Daily Quest check | user_id=%s | completed_quests=%s",
+            user.id,
+            daily_quest,
+        )
+
+        # Fetch total LabX coins earned from Daily Quests.
+        coins_result = await database.execute(
+            select(
+                func.coalesce(
+                    func.sum(UserQuest.labx_coins),
+                    0,
+                )
+            ).where(
+                UserQuest.user_uuid == user.id,
+                UserQuest.is_active.is_(True),
+            )
+        )
+
+        labx_coins = int(
+            coins_result.scalar_one()
+        )
+
+        logger.info(
+            "Dashboard coins check | user_id=%s | labx_coins=%s",
+            user.id,
+            labx_coins,
+        )
+
+        # Global rank.
         rank_result = await database.execute(
             select(
                 func.count(
@@ -173,7 +212,7 @@ async def get_kpi(
         return {
             "daily_quest": daily_quest,
             "labx_points": user.labx_points,
-            "labx_coins": None,
+            "labx_coins": labx_coins,
             "global_rank": global_rank,
             "domain_rank": domain_rank,
         }
