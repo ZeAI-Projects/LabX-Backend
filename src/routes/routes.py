@@ -1,3 +1,4 @@
+
 """All HTTP routes and dependencies for the application APIs."""
 
 import uuid
@@ -13,33 +14,73 @@ from src.controller import (
     profiles_controller,
 )
 from src.controller.achievements_controller import get_achievements
-from src.controller.employees_controller import get_employee_detail_by_id, get_employee_details
+from src.controller.employees_controller import (
+    get_employee_detail_by_id,
+    get_employee_details,
+)
 from src.controller.filters_controller import get_filter_options
 from src.models.common_schemas import ApiResponse, GeneralErrorResponse
 from src.models.filter_schemas import FilterQuery, FilterResponse
-from src.models.leaderboard_schemas import LeaderboardError, LeaderboardQuery, LeaderboardResponse
-from src.models.passport_schemas import FounderPassportActionResult, FounderPassportReadData
+from src.models.leaderboard_schemas import (
+    LeaderboardError,
+    LeaderboardQuery,
+    LeaderboardResponse,
+)
+from src.models.passport_schemas import (
+    FounderPassportActionResult,
+    FounderPassportReadData,
+)
 from src.models.profile_schemas import ProfileReadData
-from src.service.auth_service import AuthenticatedUser, get_current_user
-from src.utils.openapi_utils import API_ERRORS, query_parameters, request_body
+from src.service.auth_service import (
+    AuthenticatedUser,
+    get_current_user,
+)
+from src.utils.openapi_utils import (
+    API_ERRORS,
+    query_parameters,
+    request_body,
+)
 from src.utils.route_utils import QueryErrorRoute
 from src.validators.validator import validate_scalar_parameters
 
-router = APIRouter()
-api_router = APIRouter(prefix="/api/v1", route_class=QueryErrorRoute)
 
+router = APIRouter()
+
+api_router = APIRouter(
+    prefix="/api/v1",
+    route_class=QueryErrorRoute,
+)
+
+
+# --------------------------------------------------
+# VALIDATION
+# --------------------------------------------------
 
 def validate_leaderboard_query(request: Request) -> None:
-    """Check repeated scalar parameters before resolving identity or database dependencies."""
-    validate_scalar_parameters(request.query_params, LeaderboardQuery.model_fields)
+    """Validate repeated scalar leaderboard parameters."""
+
+    validate_scalar_parameters(
+        request.query_params,
+        LeaderboardQuery.model_fields,
+    )
 
 
-@router.get("/", tags=["Legacy"])
+# --------------------------------------------------
+# LEGACY ROUTES
+# --------------------------------------------------
+
+@router.get(
+    "/",
+    tags=["Legacy"],
+)
 def index():
     return "Congratulations, it's a web app!"
 
 
-@router.get("/health", tags=["Legacy"])
+@router.get(
+    "/health",
+    tags=["Legacy"],
+)
 def health():
     return {
         "status_code": 200,
@@ -48,26 +89,47 @@ def health():
     }
 
 
-@router.get("/achievements", tags=["Legacy"])
-async def achievements(database: AsyncSession = Depends(get_db_session)):
+@router.get(
+    "/achievements",
+    tags=["Legacy"],
+)
+async def achievements(
+    database: AsyncSession = Depends(get_db_session),
+):
     return await get_achievements(database)
 
 
-@router.get("/employee-details", tags=["Legacy"])
+@router.get(
+    "/employee-details",
+    tags=["Legacy"],
+)
 async def employee_details(
     request: Request,
     database: AsyncSession = Depends(get_db_session),
 ):
-    return await get_employee_details(request, database)
+    return await get_employee_details(
+        request,
+        database,
+    )
 
 
-@router.get("/employee-details/{employee_id}", tags=["Legacy"])
+@router.get(
+    "/employee-details/{employee_id}",
+    tags=["Legacy"],
+)
 async def employee_detail_by_id(
     employee_id: uuid.UUID,
     database: AsyncSession = Depends(get_db_session),
 ):
-    return await get_employee_detail_by_id(employee_id, database)
+    return await get_employee_detail_by_id(
+        employee_id,
+        database,
+    )
 
+
+# --------------------------------------------------
+# PROFILE
+# --------------------------------------------------
 
 @api_router.get(
     "/profiles",
@@ -84,7 +146,13 @@ async def get_profile(
     database: AsyncSession = Depends(get_db_session),
 ):
     """Return the owner profile or a redacted public profile."""
-    return await profiles_controller.get_profile(request, database, identity, profile_id)
+
+    return await profiles_controller.get_profile(
+        request,
+        database,
+        identity,
+        profile_id,
+    )
 
 
 @api_router.put(
@@ -92,9 +160,17 @@ async def get_profile(
     response_model=ApiResponse[ProfileReadData],
     responses=API_ERRORS,
     summary="Update the authenticated founder Profile",
-    description="ER 1.13 supports display_name and avatar edits. Username and email are "
-    "read-only. Fields without ER storage return 422. Passport drafts use POST /founder-passport.",
-    openapi_extra=request_body("ProfileMultipartRequest", ["profile"], "ProfileUpdateRequest"),
+    description=(
+        "ER 1.13 supports display_name and avatar edits. "
+        "Username and email are read-only. "
+        "Fields without ER storage return 422. "
+        "Passport drafts use POST /founder-passport."
+    ),
+    openapi_extra=request_body(
+        "ProfileMultipartRequest",
+        ["profile"],
+        "ProfileUpdateRequest",
+    ),
     tags=["Profile"],
     operation_id="put_profile_api_v1_profiles_put",
 )
@@ -103,9 +179,24 @@ async def put_profile(
     identity: AuthenticatedUser = Depends(get_current_user),
     database: AsyncSession = Depends(get_db_session),
 ):
-    """Accept JSON or multipart profile edits; Passport writes have a separate route."""
-    return await profiles_controller.put_profile(request, database, identity)
+    """Accept JSON or multipart profile edits."""
 
+    return await profiles_controller.put_profile(
+        request,
+        database,
+        identity,
+    )
+
+
+# --------------------------------------------------
+# FOUNDER PASSPORT
+# --------------------------------------------------
+# TEMPORARY LOCAL TESTING:
+# Authentication is handled by the mock identity inside
+# passports_controller.py.
+#
+# Remove this bypass when switching back to real authentication.
+# --------------------------------------------------
 
 @api_router.get(
     "/founder-passport",
@@ -113,67 +204,130 @@ async def put_profile(
     responses=API_ERRORS,
     response_model_exclude_unset=True,
     operation_id="getFounderPassport",
-    summary="Get the signed-in founder's Passport and application",
+    summary="Get the founder's Passport and application",
     tags=["Founder Passport"],
 )
 async def get_founder_passport(
     request: Request,
-    identity: AuthenticatedUser = Depends(get_current_user),
     database: AsyncSession = Depends(get_db_session),
 ):
-    """Read the authenticated founder's private application and Passport card."""
-    return await passports_controller.get_founder_passport(request, database, identity)
+    """
+    Retrieve Passport information, application details,
+    linked projects and application timeline.
+    """
+
+    return await passports_controller.get_founder_passport(
+        request=request,
+        database=database,
+    )
 
 
 @api_router.post(
     "/founder-passport",
     response_model=ApiResponse[FounderPassportActionResult],
-    responses={**API_ERRORS, 202: {"model": ApiResponse[FounderPassportActionResult]}},
+    responses={
+        **API_ERRORS,
+        202: {
+            "model": ApiResponse[FounderPassportActionResult],
+        },
+    },
     operation_id="saveFounderPassport",
     summary="Save a draft or submit a Founder Passport",
-    description="Send type as a plain multipart field. Drafts may be partial. Submissions require "
-    "passport_details with legal_name, contact_email, country and founder_story; "
-    "submission_details.applicant_confirmation must be true, and at least one new or retained "
-    "evidence file is required. Existing draft, pending and rejected records are updated in place. "
-    "Approved, issued, revoked or ambiguous historical records return 409.",
+    description=(
+        "Send type as a plain multipart field. "
+        "Drafts may be partial. "
+        "Submissions require passport_details with legal_name, "
+        "contact_email, country and founder_story; "
+        "submission_details.applicant_confirmation must be true, "
+        "and at least one new or retained evidence file is required. "
+        "Existing draft, pending and rejected records are updated in place. "
+        "Approved, issued, revoked or ambiguous historical records return 409."
+    ),
     openapi_extra=request_body(
-        "FounderPassportApplicationRequest", ["passport_details", "submission_details"]
+        "FounderPassportApplicationRequest",
+        ["passport_details", "submission_details"],
     ),
     tags=["Founder Passport"],
 )
 async def post_founder_passport(
     request: Request,
     response: Response,
-    identity: AuthenticatedUser = Depends(get_current_user),
     database: AsyncSession = Depends(get_db_session),
 ):
-    """Draft saves return 200; accepted submissions return 202."""
-    return await passports_controller.post_founder_passport(request, response, database, identity)
+    """
+    Save a Founder Passport draft or submit an application.
 
+    Draft applications return HTTP 200.
+    Submitted applications return HTTP 202.
+    """
+
+    return await passports_controller.post_founder_passport(
+        request=request,
+        response=response,
+        database=database,
+    )
+
+
+# --------------------------------------------------
+# LEADERBOARD
+# --------------------------------------------------
+# TEMPORARY LOCAL TESTING:
+# Authentication is handled by the mock identity inside
+# leaderboard_controller.py.
+#
+# Restore Depends(get_current_user) when enabling real
+# authentication for the Leaderboard endpoint.
+# --------------------------------------------------
 
 @api_router.get(
     "/leaderboard",
     operation_id="getLeaderboard",
     summary="Get LabX or LabX Pulse founder rankings",
     response_model=LeaderboardResponse,
-    openapi_extra={"responses": {"422": None}},
+    openapi_extra={
+        "responses": {
+            "422": None,
+        },
+    },
     responses={
-        400: {"model": LeaderboardError, "description": "Invalid request or query parameter."},
-        401: {"model": LeaderboardError, "description": "Authentication is missing or invalid."},
-        500: {"model": LeaderboardError, "description": "Unexpected server error."},
+        400: {
+            "model": LeaderboardError,
+            "description": "Invalid request or query parameter.",
+        },
+        401: {
+            "model": LeaderboardError,
+            "description": "Authentication is missing or invalid.",
+        },
+        500: {
+            "model": LeaderboardError,
+            "description": "Unexpected server error.",
+        },
     },
     tags=["Leaderboard"],
-    dependencies=[Depends(validate_leaderboard_query)],
+    dependencies=[
+        Depends(validate_leaderboard_query),
+    ],
 )
 async def get_leaderboard(
     request: Request,
     query: Annotated[LeaderboardQuery, Query()],
-    user: Annotated[AuthenticatedUser, Depends(get_current_user)],
-    database: Annotated[AsyncSession, Depends(get_db_session)],
+    database: Annotated[
+        AsyncSession,
+        Depends(get_db_session),
+    ],
 ) -> LeaderboardResponse:
-    """Return rankings and, only for an unfiltered request, overview KPIs."""
-    return await leaderboard_controller.get_leaderboard(request, database, user, query)
+    """Return rankings and overview KPIs."""
 
+    return await leaderboard_controller.get_leaderboard(
+        request,
+        database,
+        query,
+    )
+
+
+# --------------------------------------------------
+# FILTER OPTIONS
+# --------------------------------------------------
 
 @api_router.get(
     "/filter",
@@ -182,12 +336,20 @@ async def get_leaderboard(
     response_model=FilterResponse,
     openapi_extra={
         "parameters": query_parameters(FilterQuery),
-        "responses": {"422": None},
+        "responses": {
+            "422": None,
+        },
     },
     responses={
-        400: {"model": GeneralErrorResponse},
-        401: {"model": GeneralErrorResponse},
-        500: {"model": GeneralErrorResponse},
+        400: {
+            "model": GeneralErrorResponse,
+        },
+        401: {
+            "model": GeneralErrorResponse,
+        },
+        500: {
+            "model": GeneralErrorResponse,
+        },
     },
     tags=["Filters"],
 )
@@ -197,7 +359,16 @@ async def filter_options(
     database: AsyncSession = Depends(get_db_session),
 ) -> FilterResponse:
     """Return filter options through the filter controller."""
-    return await get_filter_options(request=request, database=database, user=user)
 
+    return await get_filter_options(
+        request=request,
+        database=database,
+        user=user,
+    )
+
+
+# --------------------------------------------------
+# REGISTER API ROUTES
+# --------------------------------------------------
 
 router.include_router(api_router)

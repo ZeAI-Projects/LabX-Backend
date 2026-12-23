@@ -1,3 +1,4 @@
+
 """Profile reads and ER-backed edits; Passport has its own service."""
 
 from uuid import UUID
@@ -18,23 +19,84 @@ from src.utils.profile_utils import profile_view
 
 
 async def get_profile(
-    database: AsyncSession, identity: AuthenticatedUser, profile_id: UUID | None = None
+    database: AsyncSession,
+    identity: AuthenticatedUser,
+    profile_id: UUID | None = None,
 ) -> ProfileReadData:
-    """An explicit profile selector returns the public view, even for one's own UUID."""
+    """
+    Retrieve a founder profile.
+
+    An explicitly provided profile UUID returns the public profile view,
+    even when the requested UUID belongs to the authenticated user.
+    """
+
     owner = await require_founder(database, identity.id)
-    user = await require_founder(database, profile_id) if profile_id else owner
-    return await _render_profile(database, user, profile_id is None)
 
-
-async def _render_profile(database: AsyncSession, user: User, current: bool) -> ProfileReadData:
-    """Keep private aggregates and projects limited to the owner view."""
-    projects = await founder_repository.get_projects(database, user.id) if current else []
-    achievements = await profile_repository.get_achievements(database, user.id) if current else []
-    completed = await profile_repository.completed_missions(database, user.id) if current else 0
-    progress = await profile_repository.project_progress(
-        database, [UUID(p["project_uuid"]) for p in projects[:2]]
+    user = (
+        await require_founder(database, profile_id)
+        if profile_id is not None
+        else owner
     )
-    return profile_view(user, current, projects, achievements, completed, progress)
+
+    return await _render_profile(
+        database=database,
+        user=user,
+        current=profile_id is None,
+    )
+
+
+async def _render_profile(
+    database: AsyncSession,
+    user: User,
+    current: bool,
+) -> ProfileReadData:
+    """
+    Build the profile response.
+
+    Private aggregates, achievements, and projects are included only
+    in the authenticated owner's profile view.
+    """
+
+    projects = (
+        await founder_repository.get_projects(database, user.id)
+        if current
+        else []
+    )
+
+    achievements = (
+        await profile_repository.get_achievements(database, user.id)
+        if current
+        else []
+    )
+
+    completed = (
+        await profile_repository.completed_missions(database, user.id)
+        if current
+        else 0
+    )
+
+    # Normalize project UUID values before passing them to the repository.
+    project_ids = [
+        project["project_uuid"]
+        if isinstance(project["project_uuid"], UUID)
+        else UUID(str(project["project_uuid"]))
+        for project in projects[:2]
+        if project.get("project_uuid") is not None
+    ]
+
+    progress = await profile_repository.project_progress(
+        database,
+        project_ids,
+    )
+
+    return profile_view(
+        user,
+        current,
+        projects,
+        achievements,
+        completed,
+        progress,
+    )
 
 
 async def update_profile(
@@ -45,26 +107,64 @@ async def update_profile(
     *,
     storage: StorageService | None = None,
 ) -> ProfileReadData:
-    """Persist supported edits atomically and compensate newly uploaded media on failure."""
+    """
+    Update supported profile fields.
+
+    Database changes are performed inside a transaction.
+    Newly uploaded media is rolled back if the update fails.
+    """
+
     storage = storage or StorageService()
+
     try:
         async with database.begin():
-            await founder_repository.lock_owner(database, identity.id)
-            user = await require_founder(database, identity.id)
+
+            # Lock the authenticated founder record before updating.
+            await founder_repository.lock_owner(
+                database,
+                identity.id,
+            )
+
+            user = await require_founder(
+                database,
+                identity.id,
+            )
+
+            # Update display name only when explicitly provided.
             if "display_name" in patch.model_fields_set:
                 user.name = patch.display_name
+
+            # Remove the avatar when explicitly set to None.
             if "avatar" in patch.model_fields_set and patch.avatar is None:
                 user.avatar_url = None
-            if avatar:
+
+            # Upload and assign a new avatar when provided.
+            if avatar is not None:
                 user.avatar_url = await storage.upload(avatar)
+
+            # Update audit fields.
             user.modified_at = database_now()
             user.modified_by = identity.id
+
             await founder_repository.flush(database)
-            result = await _render_profile(database, user, True)
+
+            # Build the updated profile response.
+            result = await _render_profile(
+                database=database,
+                user=user,
+                current=True,
+            )
+
         return result
+
     except IntegrityError as exc:
         await storage.rollback_uploads()
-        raise ApiError(409, "Profile changes conflict with an existing record.") from exc
+
+        raise ApiError(
+            409,
+            "Profile changes conflict with an existing record.",
+        ) from exc
+
     except Exception:
         await storage.rollback_uploads()
         raise

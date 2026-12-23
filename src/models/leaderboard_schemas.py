@@ -1,9 +1,16 @@
+
 """Input and output models for GET /api/v1/leaderboard."""
 
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import AfterValidator, BaseModel, BeforeValidator, ConfigDict, Field
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+)
 
 from src.models.common_schemas import ErrorDetail as ErrorDetail
 from src.models.common_schemas import ErrorInfo as ErrorInfo
@@ -20,18 +27,26 @@ class LeaderboardQuery(BaseModel):
 
     leaderboard_scope: Literal["global", "domain"] = "global"
     type: Literal["labx", "labx_pulse"] = "labx"
+
     domain: Annotated[list[UUID] | None, AfterValidator(unique_domains)] = Field(
         None,
         min_length=1,
         json_schema_extra={"uniqueItems": True},
         description="Repeat domain for any of your assessed roadmap domain UUIDs.",
     )
+
     stage: Literal["Discover", "Validate", "Build", "Launch", "Grow"] | None = None
+
     level: Annotated[int | None, BeforeValidator(validate_level)] = Field(
-        None, ge=1, description="Level number within the stage."
+        None,
+        ge=1,
+        description="Level number within the stage.",
     )
+
     search: Annotated[str | None, AfterValidator(clean_search)] = Field(
-        None, max_length=100, description="Name or username substring."
+        None,
+        max_length=100,
+        description="Name or username substring.",
     )
 
     @property
@@ -48,7 +63,10 @@ class Founder(BaseModel):
 
 class LeaderboardItem(BaseModel):
     rank: int = Field(ge=1)
-    global_rank: int = Field(ge=1, description="Unfiltered global LabX points rank.")
+    global_rank: int = Field(
+        ge=1,
+        description="Unfiltered global LabX points rank.",
+    )
     founder: Founder
     domain: str | None
     stage: str | None
@@ -76,6 +94,7 @@ class LeaderboardKpi(BaseModel):
 
 class FilteredLeaderboard(BaseModel):
     model_config = ConfigDict(extra="forbid")
+
     rankings: LeaderboardRankings
 
 
@@ -84,7 +103,7 @@ class LeaderboardOverview(FilteredLeaderboard):
 
 
 class LeaderboardResponse(ResponseMetadata):
-    status: Literal["success"] = "success"
+    status: Literal[200] = 200
     message: str = "Leaderboard retrieved successfully."
     data: LeaderboardOverview | FilteredLeaderboard
 

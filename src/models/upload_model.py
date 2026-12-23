@@ -1,3 +1,4 @@
+
 """Validated upload bytes shared by validators and the storage client."""
 
 from dataclasses import dataclass

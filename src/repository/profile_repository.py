@@ -1,10 +1,10 @@
+
 """Profile aggregates over the existing ER relationships."""
 
 from uuid import UUID
 
-from sqlalchemy import case, func, select
+from sqlalchemy import case, cast, func, select, String
 from sqlalchemy.ext.asyncio import AsyncSession
-
 from src.models.profile_model import Achievement, UserAchievement
 from src.models.roadmap_model import (
     Level,
@@ -19,19 +19,30 @@ async def project_progress(database: AsyncSession, roadmap_ids: list[UUID]) -> d
     """Batch progress queries for visible projects, avoiding per-project SQL."""
     if not roadmap_ids:
         return {}
+
     totals = dict(
         (
             await database.execute(
-                select(RoadmapDetail.roadmap_id, func.count(func.distinct(RoadmapDetail.mission_id)))
-                .where(RoadmapDetail.roadmap_id.in_(roadmap_ids), RoadmapDetail.is_active.is_(True))
+                select(
+                    RoadmapDetail.roadmap_id,
+                    func.count(func.distinct(RoadmapDetail.mission_id)),
+                )
+                .where(
+                    RoadmapDetail.roadmap_id.in_(roadmap_ids),
+                    RoadmapDetail.is_active.is_(True),
+                )
                 .group_by(RoadmapDetail.roadmap_id)
             )
         ).all()
     )
+
     approved = dict(
         (
             await database.execute(
-                select(MissionSubmission.roadmap_id, func.count(func.distinct(MissionSubmission.mission_id)))
+                select(
+                    MissionSubmission.roadmap_id,
+                    func.count(func.distinct(MissionSubmission.mission_id)),
+                )
                 .join(
                     RoadmapDetail,
                     (RoadmapDetail.roadmap_id == MissionSubmission.roadmap_id)
@@ -39,7 +50,7 @@ async def project_progress(database: AsyncSession, roadmap_ids: list[UUID]) -> d
                 )
                 .where(
                     MissionSubmission.roadmap_id.in_(roadmap_ids),
-                    MissionSubmission.ai_assessment_status == "APPROVED",
+                    cast(MissionSubmission.ai_assessment_status, String) == "APPROVED",
                     MissionSubmission.is_active.is_(True),
                     RoadmapDetail.is_active.is_(True),
                 )
@@ -47,6 +58,7 @@ async def project_progress(database: AsyncSession, roadmap_ids: list[UUID]) -> d
             )
         ).all()
     )
+
     levels = await database.execute(
         select(LevelProgress.roadmap_id, Stage.stage_name, Level.level_order)
         .join(Level, Level.id == LevelProgress.level_id)
@@ -64,15 +76,19 @@ async def project_progress(database: AsyncSession, roadmap_ids: list[UUID]) -> d
             Level.level_order.desc(),
         )
     )
+
     current = {}
     for roadmap_id, stage, level in levels:
         current.setdefault(roadmap_id, (stage, level))
+
     return {
         roadmap_id: {
             "stage": current.get(roadmap_id, ("", 0))[0],
             "level": current.get(roadmap_id, ("", 0))[1],
             "approved_missions": approved.get(roadmap_id, 0),
-            "completed_percentage": round(100 * approved.get(roadmap_id, 0) / totals[roadmap_id])
+            "completed_percentage": round(
+                100 * approved.get(roadmap_id, 0) / totals[roadmap_id]
+            )
             if totals.get(roadmap_id)
             else 0,
         }
@@ -92,7 +108,11 @@ async def get_achievements(database: AsyncSession, user_id: UUID) -> list:
         )
         .order_by(UserAchievement.awarded_at.desc()),
     )
-    return list(result)
+
+    return [
+        (achievement, awarded_at)
+        for achievement, awarded_at in result.all()
+    ]
 
 
 async def completed_missions(database: AsyncSession, user_id: UUID) -> int:
@@ -102,7 +122,7 @@ async def completed_missions(database: AsyncSession, user_id: UUID) -> int:
             select(func.count(MissionSubmission.id)).where(
                 MissionSubmission.user_id == user_id,
                 MissionSubmission.is_active.is_(True),
-                MissionSubmission.ai_assessment_status == "APPROVED",
+                cast(MissionSubmission.ai_assessment_status, String) == "APPROVED",
             )
         )
         or 0

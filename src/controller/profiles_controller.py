@@ -1,3 +1,4 @@
+
 """Thin Profile HTTP handlers."""
 
 from uuid import UUID
@@ -18,10 +19,28 @@ async def get_profile(
     identity: AuthenticatedUser,
     profile_id: UUID | None = None,
 ) -> dict:
-    """Return the owner profile or a redacted public profile."""
-    validate_query(request.query_params, {"profile_id"})
-    result = await profile_service.get_profile(database, identity, profile_id)
-    return envelope(request, 200, "Get own or another founder profile", result)
+    """
+    Return the authenticated founder's profile or another
+    founder's redacted public profile.
+    """
+
+    validate_query(
+        request.query_params,
+        {"profile_id"},
+    )
+
+    result = await profile_service.get_profile(
+        database,
+        identity,
+        profile_id,
+    )
+
+    return envelope(
+        request,
+        200,
+        "Get own or another founder profile",
+        result,
+    )
 
 
 async def put_profile(
@@ -29,8 +48,32 @@ async def put_profile(
     database: AsyncSession,
     identity: AuthenticatedUser,
 ) -> dict:
-    """Accept JSON or multipart profile edits; Passport writes have a separate route."""
-    validate_query(request.query_params, set())
-    profile, avatar = await parse_profile_update(request, identity.id)
-    result = await profile_service.update_profile(database, identity, profile, avatar)
-    return envelope(request, 200, "Profile updated successfully", result)
+    """
+    Accept JSON or multipart profile updates.
+
+    Founder Passport updates are handled by its separate module.
+    """
+
+    validate_query(
+        request.query_params,
+        set(),
+    )
+
+    profile, avatar = await parse_profile_update(
+        request,
+        identity.id,
+    )
+
+    result = await profile_service.update_profile(
+        database,
+        identity,
+        profile,
+        avatar,
+    )
+
+    return envelope(
+        request,
+        200,
+        "Profile updated successfully",
+        result,
+    )
