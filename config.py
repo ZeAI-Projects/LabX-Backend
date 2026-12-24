@@ -17,11 +17,10 @@ class Settings(BaseSettings):
     supabase_service_role_key: str = Field(default="", repr=False)
     supabase_secret_key: str = Field(default="", repr=False)
     database_url: str = Field(default="", repr=False)
-    db_user: str = ""
-    db_password: str = Field(default="", repr=False)
-    db_host: str = "localhost"
-    db_port: int = 5432
-    db_name: str = ""
+    jwt_secret_key: str = Field(min_length=32, repr=False)
+    jwt_algorithm: Literal["HS256", "HS384", "HS512"] = "HS256"
+    access_token_expire_minutes: int = Field(default=30, gt=0)
+    refresh_token_expire_minutes: int = Field(default=60, gt=0)
     frontend_origins: str = ""
     profile_media_bucket: str = "profile-media"
     passport_evidence_bucket: str = "passport-evidence"
@@ -29,29 +28,17 @@ class Settings(BaseSettings):
     filter_event_schema: Literal["er113", "legacy"] = "er113"
 
     @model_validator(mode="after")
-    def validate_development_identity(self) -> "Settings":
-        """Require an explicit local identity when authentication is disabled."""
-        if not self.auth_enabled:
-            if self.app_env not in {"development", "test"}:
-                raise ValueError("AUTH_ENABLED=false requires APP_ENV=development or test")
-            if self.dev_user_id is None or self.dev_user_email is None:
-                raise ValueError("Set DEV_USER_ID and DEV_USER_EMAIL when authentication is disabled")
-        return self
-
-    @model_validator(mode="after")
-    def configure_database(self) -> "Settings":
-        """Accept the existing DB_* environment or an explicit async database URL."""
-        if not self.database_url and self.db_user and self.db_name:
-            self.database_url = URL.create(
-                "postgresql+asyncpg",
-                username=self.db_user,
-                password=self.db_password,
-                host=self.db_host,
-                port=self.db_port,
-                database=self.db_name,
-            ).render_as_string(hide_password=False)
-        if self.database_url.startswith(("postgres://", "postgresql://")):
-            self.database_url = "postgresql+asyncpg://" + self.database_url.split("://", 1)[1]
+    def validate_jwt_secret_key_length(self) -> "Settings":
+        minimum_key_bytes = {
+            "HS256": 32,
+            "HS384": 48,
+            "HS512": 64,
+        }[self.jwt_algorithm]
+        if len(self.jwt_secret_key.encode("utf-8")) < minimum_key_bytes:
+            raise ValueError(
+                f"JWT secret key must be at least {minimum_key_bytes} bytes "
+                f"for {self.jwt_algorithm}"
+            )
         return self
 
     @property

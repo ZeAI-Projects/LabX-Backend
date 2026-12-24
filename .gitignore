@@ -15,5 +15,4 @@ node_modules/
 *.log
 
 # Local npm tooling and duplicate account export bundles are not backend source.
-/package-lock.json
 /examples/LabX-Postman-Current-Accounts/

@@ -5,6 +5,7 @@ from typing import Any
 
 from sqlalchemy import (
     Boolean,
+    CheckConstraint,
     DateTime,
     ForeignKey,
     Integer,
@@ -18,6 +19,7 @@ from sqlalchemy.dialects.postgresql import ENUM, JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from database import base
+from src.models.base import database_now
 
 
 # ============================================================
@@ -94,10 +96,14 @@ PROGRESS_STATUS_ENUM = ENUM(
 
 class User(base):
     __tablename__ = "users"
+    __table_args__ = (
+        CheckConstraint("labx_points >= 0", name="ck_users_labx_points_nonnegative"),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True),
         primary_key=True,
+        default=uuid.uuid4,
     )
 
     # Kept as UUID without ORM ForeignKey because admins
@@ -115,18 +121,20 @@ class User(base):
 
     username: Mapped[str] = mapped_column(
         String(100),
+        unique=True,
         nullable=False,
     )
 
     email: Mapped[str] = mapped_column(
         String(255),
+        unique=True,
         nullable=False,
     )
 
     role: Mapped[UserRole] = mapped_column(
         USER_ROLE_ENUM,
         nullable=False,
-        server_default=text("'FOUNDER'::user_role_enum"),
+        server_default=text("'FOUNDER'"),
     )
 
     avatar_url: Mapped[str | None] = mapped_column(
@@ -150,6 +158,22 @@ class User(base):
         server_default=text("FALSE"),
     )
 
+    otp_value: Mapped[str | None] = mapped_column(
+        String(10),
+        nullable=True,
+    )
+
+    is_verified: Mapped[bool] = mapped_column(
+        Boolean,
+        nullable=False,
+        server_default=text("FALSE"),
+    )
+
+    otp_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True),
+        nullable=True,
+    )
+
     labx_points: Mapped[int] = mapped_column(
         Integer,
         nullable=False,
@@ -170,6 +194,7 @@ class User(base):
 
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=False),
+        default=database_now,
         nullable=False,
     )
 

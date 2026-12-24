@@ -45,7 +45,7 @@ async def test_existing_local_founder_and_external_redaction(client, identity, r
     assert response.status_code == 200, response.text
     assert response.json()["data"]["profile_details"]["user_uuid"] == str(identity.id)
 
-    response = await client.get("/api/v1/profiles", params={"profile_id": str(related["other"])})
+    response = await client.get(f"/api/v1/profiles/{related['other']}")
     assert response.status_code == 200
     profile = response.json()["data"]
     assert profile["profileType"] == "OTHER"

@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+from datetime import timedelta
 from pathlib import Path
 from uuid import uuid4
 
@@ -9,8 +10,8 @@ import httpx
 import pytest
 from alembic import command
 from alembic.config import Config
-from fastapi.security import HTTPAuthorizationCredentials
 from sqlalchemy import inspect, select, text
+from starlette.requests import Request
 
 from config import Settings
 from src.models.passport_model import FounderPassport
@@ -18,56 +19,47 @@ from src.models.upload_model import PreparedUpload
 from src.service import auth_service
 from src.service.storage_service import StorageService
 from src.utils.api_errors import ApiError
+from src.utils import helper_utils
 from tests.test_profiles import submission
 
 
-@pytest.mark.parametrize("status", [401, 403, 500])
-async def test_auth_rejects_untrusted_tokens_and_service_errors(monkeypatch, status):
-    settings = Settings(
-        _env_file=None, supabase_url="https://auth.example.org", supabase_publishable_key="public"
+def auth_request(authorization):
+    return Request(
+        {
+            "type": "http",
+            "headers": [(b"authorization", authorization.encode("ascii"))],
+        }
     )
+
+
+def use_test_jwt_settings(monkeypatch):
+    settings = Settings(_env_file=None, jwt_secret_key="test-secret-key-" * 3)
     monkeypatch.setattr(auth_service, "get_settings", lambda: settings)
-    client_type = httpx.AsyncClient
+    monkeypatch.setattr(helper_utils, "get_settings", lambda: settings)
 
-    def handler(request):
-        assert request.headers["Authorization"] == "Bearer untrusted-token"
-        assert request.url.path == "/auth/v1/user"
-        return httpx.Response(status, json={"error": "private diagnostic"})
 
-    monkeypatch.setattr(
-        httpx, "AsyncClient", lambda **kwargs: client_type(transport=httpx.MockTransport(handler))
+async def test_auth_rejects_invalid_or_refresh_tokens(monkeypatch):
+    use_test_jwt_settings(monkeypatch)
+    refresh_token = helper_utils.get_jwt(
+        {"user_id": str(uuid4())},
+        timedelta(minutes=5),
+        "refresh",
     )
-    with pytest.raises(ApiError) as error:
-        await auth_service.get_current_user(
-            HTTPAuthorizationCredentials(scheme="Bearer", credentials="untrusted-token")
-        )
-    assert error.value.status == (401 if status in (401, 403) else 503)
-    assert "private diagnostic" not in error.value.error
+    for token in ("not-a-jwt", refresh_token):
+        with pytest.raises(ApiError) as error:
+            await auth_service.get_current_user(auth_request(f"Bearer {token}"))
+        assert error.value.status == 401
 
 
-async def test_auth_uses_server_verified_identity(monkeypatch):
+async def test_auth_extracts_user_id_from_valid_access_token(monkeypatch):
+    use_test_jwt_settings(monkeypatch)
     user_id = uuid4()
-    settings = Settings(
-        _env_file=None, supabase_url="https://auth.example.org", supabase_publishable_key="public"
+    token = helper_utils.get_jwt(
+        {"user_id": str(user_id)},
+        timedelta(minutes=5),
+        "access",
     )
-    monkeypatch.setattr(auth_service, "get_settings", lambda: settings)
-    client_type = httpx.AsyncClient
-    transport = httpx.MockTransport(
-        lambda request: httpx.Response(
-            200,
-            json={
-                "id": str(user_id),
-                "email": "verified@example.org",
-                "email_confirmed_at": "2026-12-01T00:00:00Z",
-                "user_metadata": {"role": "ADMIN"},
-            },
-        )
-    )
-    monkeypatch.setattr(httpx, "AsyncClient", lambda **kwargs: client_type(transport=transport))
-    identity = await auth_service.get_current_user(
-        HTTPAuthorizationCredentials(scheme="Bearer", credentials="token")
-    )
-    assert identity.id == user_id and identity.email_verified
+    assert await auth_service.get_current_user(auth_request(f"Bearer {token}")) == user_id
 
 
 async def test_storage_bucket_separation_and_compensation(monkeypatch):

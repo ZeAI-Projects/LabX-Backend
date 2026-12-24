@@ -7,7 +7,6 @@ from fastapi import Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.service import profile_service
-from src.service.auth_service import AuthenticatedUser
 from src.utils.api_errors import envelope
 from src.utils.profile_utils import parse_profile_update
 from src.validators.validator import validate_query
@@ -16,7 +15,7 @@ from src.validators.validator import validate_query
 async def get_profile(
     request: Request,
     database: AsyncSession,
-    identity: AuthenticatedUser,
+    user_id: UUID,
     profile_id: UUID | None = None,
 ) -> dict:
     """
@@ -26,12 +25,12 @@ async def get_profile(
 
     validate_query(
         request.query_params,
-        {"profile_id"},
+        set(),
     )
 
     result = await profile_service.get_profile(
         database,
-        identity,
+        user_id,
         profile_id,
     )
 
@@ -46,7 +45,7 @@ async def get_profile(
 async def put_profile(
     request: Request,
     database: AsyncSession,
-    identity: AuthenticatedUser,
+    user_id: UUID,
 ) -> dict:
     """
     Accept JSON or multipart profile updates.
@@ -61,12 +60,12 @@ async def put_profile(
 
     profile, avatar = await parse_profile_update(
         request,
-        identity.id,
+        user_id,
     )
 
     result = await profile_service.update_profile(
         database,
-        identity,
+        user_id,
         profile,
         avatar,
     )

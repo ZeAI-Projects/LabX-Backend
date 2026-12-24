@@ -16,7 +16,7 @@ from database import get_db_session
 from main import app
 from src.models.leaderboard_schemas import LeaderboardQuery
 from src.repository.leaderboard_repository import get_activity
-from src.service.auth_service import AuthenticatedUser, get_current_user
+from src.service.auth_service import get_current_user
 from src.service.leaderboard_service import get_leaderboard
 
 LABX_TEST_DATABASE_URL = os.getenv("LABX_TEST_DATABASE_URL")
@@ -345,7 +345,7 @@ async def _http_to_postgres(database: AsyncSession) -> None:
     """Exercise FastAPI, the service and SQL together with a known test identity."""
     with pytest.MonkeyPatch.context() as patch:
         patch.setitem(
-            app.dependency_overrides, get_current_user, lambda: AuthenticatedUser(IDS["viewer"], "founder@example.org", True)
+            app.dependency_overrides, get_current_user, lambda: IDS["viewer"]
         )
         patch.setitem(app.dependency_overrides, get_db_session, lambda: database)
         async with httpx.AsyncClient(

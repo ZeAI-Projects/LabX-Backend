@@ -16,7 +16,6 @@ from src.models.passport_schemas import (
 )
 from src.models.upload_model import PreparedUpload
 from src.repository import founder_repository, passport_repository
-from src.service.auth_service import AuthenticatedUser
 from src.service.founder_service import require_founder
 from src.service.storage_service import StorageService
 from src.utils.api_errors import ApiError
@@ -80,7 +79,7 @@ async def get_current_passport(
 
 async def get_founder_passport(
     database: AsyncSession,
-    identity: AuthenticatedUser,
+    user_id: UUID,
     *,
     storage: StorageService | None = None,
 ) -> FounderPassportReadData:
@@ -93,7 +92,7 @@ async def get_founder_passport(
 
     user = await require_founder(
         database,
-        identity.id,
+        user_id,
     )
 
     passport = await get_current_passport(
@@ -149,7 +148,7 @@ async def get_founder_passport(
 
 async def save_founder_passport(
     database: AsyncSession,
-    identity: AuthenticatedUser,
+    user_id: UUID,
     action: str,
     application: FounderPassportApplicationDetails | None,
     confirmation: PassportSubmissionDetails | None,
@@ -192,12 +191,12 @@ async def save_founder_passport(
             # Lock the founder row to prevent concurrent application creation.
             await founder_repository.lock_owner(
                 database,
-                identity.id,
+                user_id,
             )
 
             user = await require_founder(
                 database,
-                identity.id,
+                user_id,
             )
 
             passport = await get_current_passport(
@@ -269,7 +268,7 @@ async def save_founder_passport(
                 action,
                 validation_details,
                 confirmation,
-                identity.email_verified,
+                user.is_verified,
                 evidence,
             )
 
@@ -327,7 +326,7 @@ async def save_founder_passport(
             )
 
         return FounderPassportActionResult(
-            user_id=identity.id,
+            user_id=user_id,
         )
 
     except IntegrityError as exc:

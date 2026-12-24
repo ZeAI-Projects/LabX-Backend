@@ -28,7 +28,7 @@ from src.models.profile_model import User
 from src.models.roadmap_model import Domain, Level, LevelProgress, Roadmap, Stage
 from src.repository import filter_repository
 from src.repository.leaderboard_repository import get_candidates
-from src.service.auth_service import AuthenticatedUser, get_current_user
+from src.service.auth_service import get_current_user
 from src.utils.api_errors import ApiError
 
 CONTRACT = yaml.safe_load((Path(__file__).parents[1] / "openapi (3).yaml").read_text(encoding="utf-8"))
@@ -299,7 +299,7 @@ async def test_invalid_domain_fails_before_roadmap_or_other_catalog_reads(client
 @pytest.mark.parametrize("account", ["unknown", "inactive", "mentor"])
 async def test_active_founder_required(client, sessions, identity, account):
     if account == "unknown":
-        app.dependency_overrides[get_current_user] = lambda: AuthenticatedUser(uuid4(), None)
+        app.dependency_overrides[get_current_user] = lambda: uuid4()
     else:
         async with sessions.begin() as session:
             user = await session.get(User, identity.id)

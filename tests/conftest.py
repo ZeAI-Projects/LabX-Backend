@@ -1,6 +1,7 @@
 """Isolated fixtures: never connect to the configured application database."""
 
 import os
+from types import SimpleNamespace
 from uuid import uuid4
 
 import httpx
@@ -19,7 +20,7 @@ from src.models.profile_model import (
     UserAchievement,
 )
 from src.models.roadmap_model import Domain, MissionSubmission, Roadmap
-from src.service.auth_service import AuthenticatedUser, get_current_user
+from src.service.auth_service import get_current_user
 from src.service.storage_service import StorageService
 
 
@@ -38,7 +39,7 @@ def isolate_auth_settings(monkeypatch):
 @pytest.fixture
 def identity():
     """Provide a verified identity, independent of any real auth account."""
-    return AuthenticatedUser(uuid4(), "founder@example.org", True)
+    return SimpleNamespace(id=uuid4(), email="founder@example.org")
 
 
 @pytest_asyncio.fixture
@@ -94,7 +95,15 @@ async def sessions(identity):
             )
     factory = async_sessionmaker(engine, expire_on_commit=False)
     async with factory.begin() as session:
-        session.add(User(id=identity.id, name="Alex Morgan", username="alex", email=identity.email))
+        session.add(
+            User(
+                id=identity.id,
+                name="Alex Morgan",
+                username="alex",
+                email=identity.email,
+                is_verified=True,
+            )
+        )
     yield factory
     await engine.dispose()
     if admin_engine:
@@ -172,7 +181,7 @@ async def client(sessions, identity, storage):
             yield session
 
     app.dependency_overrides[get_db_session] = database
-    app.dependency_overrides[get_current_user] = lambda: identity
+    app.dependency_overrides[get_current_user] = lambda: identity.id
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
         yield client
     app.dependency_overrides.clear()

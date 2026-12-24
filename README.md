@@ -64,7 +64,7 @@ See [API structure and responsibilities](docs/api-structure.md) for the endpoint
 | Method | Path | Behavior |
 | --- | --- | --- |
 | GET | `/api/v1/profiles` | Owner overview: `data.profileType`, `profile_details`, `overview`, `profileAvailability` |
-| GET | `/api/v1/profiles?profile_id=<UUID>` | Public view with private fields redacted; explicit selectors produce `OTHER` |
+| GET | `/api/v1/profiles/{profile_id}` | Public view with private fields redacted; explicit selectors produce `OTHER` |
 | PUT | `/api/v1/profiles` | Partial profile edit using JSON or multipart |
 | GET | `/api/v1/founder-passport` | Own Passport card, saved application, evidence download links and timeline |
 | POST | `/api/v1/founder-passport` | Multipart `type=draft` returns 200; `type=submit` returns 202 |
@@ -122,9 +122,10 @@ This API does not issue Passports or set `users.has_founder_passport`.
 
 ## Authentication and local Postman testing
 
-With `AUTH_ENABLED=true`, all six feature operations require a Supabase user access token. Supabase verifies
-that token; the verified ID must match an active founder in `users`. Configure `SUPABASE_URL` with the project
-root and `SUPABASE_PUBLISHABLE_KEY`. Database access needs an appropriate role/RLS policy.
+With `AUTH_ENABLED=true`, Profile and Founder Passport endpoints require the LabX access token in the
+`Authorization: Bearer <access_token>` header. The API verifies the token signature, expiry, and access-token
+type using `JWT_SECRET_KEY`, then uses its `user_id` to load the founder from `users`. Database access needs
+an appropriate role/RLS policy.
 
 For local testing, use an **existing founder's** UUID/email:
 

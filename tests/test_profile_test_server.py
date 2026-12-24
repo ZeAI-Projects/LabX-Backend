@@ -31,7 +31,7 @@ async def test_sample_profiles_and_disabled_write_routes():
             )
             for account in ("inactive", "mentor"):
                 response = await client.get(
-                    "/api/v1/profiles", params={"profile_id": str(SAMPLE_USERS[account]["id"])}
+                    f"/api/v1/profiles/{SAMPLE_USERS[account]['id']}"
                 )
                 assert response.status_code == 403
                 assert response.json()["error"] == "An active founder account is required."

@@ -11,7 +11,6 @@ from src.models.profile_model import User
 from src.models.profile_schemas import ProfileReadData, ProfileUpdateFields
 from src.models.upload_model import PreparedUpload
 from src.repository import founder_repository, profile_repository
-from src.service.auth_service import AuthenticatedUser
 from src.service.founder_service import require_founder
 from src.service.storage_service import StorageService
 from src.utils.api_errors import ApiError
@@ -20,7 +19,7 @@ from src.utils.profile_utils import profile_view
 
 async def get_profile(
     database: AsyncSession,
-    identity: AuthenticatedUser,
+    user_id: UUID,
     profile_id: UUID | None = None,
 ) -> ProfileReadData:
     """
@@ -30,7 +29,7 @@ async def get_profile(
     even when the requested UUID belongs to the authenticated user.
     """
 
-    owner = await require_founder(database, identity.id)
+    owner = await require_founder(database, user_id)
 
     user = (
         await require_founder(database, profile_id)
@@ -101,7 +100,7 @@ async def _render_profile(
 
 async def update_profile(
     database: AsyncSession,
-    identity: AuthenticatedUser,
+    user_id: UUID,
     patch: ProfileUpdateFields,
     avatar: PreparedUpload | None = None,
     *,
@@ -122,12 +121,12 @@ async def update_profile(
             # Lock the authenticated founder record before updating.
             await founder_repository.lock_owner(
                 database,
-                identity.id,
+                user_id,
             )
 
             user = await require_founder(
                 database,
-                identity.id,
+                user_id,
             )
 
             # Update display name only when explicitly provided.
@@ -144,7 +143,7 @@ async def update_profile(
 
             # Update audit fields.
             user.modified_at = database_now()
-            user.modified_by = identity.id
+            user.modified_by = user_id
 
             await founder_repository.flush(database)
 

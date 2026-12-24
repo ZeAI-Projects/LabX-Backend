@@ -3,24 +3,31 @@
 import base64
 import json
 import re
+from datetime import timedelta
 from functools import lru_cache
 from pathlib import Path
 from uuid import uuid4
 
+import httpx
 import jsonschema
 import pytest
 import yaml
+from fastapi.responses import JSONResponse
 from sqlalchemy import inspect, select
 
-from database import base
+from config import Settings
+from database import base, get_db_session
 from main import app
 from src.models.passport_model import FounderPassport
 from src.models.profile_model import User
 from src.models.roadmap_model import Level, LevelProgress, MissionSubmission, RoadmapDetail, Stage
 from src.repository import founder_repository
-from src.service.auth_service import AuthenticatedUser, get_current_user
+from src.service import auth_service
+from src.service.auth_service import get_current_user
 from src.service.storage_service import StorageService
 from src.utils.api_errors import ApiError
+from src.utils import helper_utils
+from src.routes import routes as api_routes
 from src.validators.validator import MIB
 
 PDF = ("evidence_files", ("evidence.pdf", b"%PDF-example", "application/pdf"))
@@ -294,7 +301,7 @@ async def test_optional_city_and_url_not_required_for_submission(client):
 
 async def test_public_profile_and_passport_selector_privacy(client, related, identity):
     for target in (related["other"], identity.id):
-        response = await client.get("/api/v1/profiles", params={"profile_id": str(target)})
+        response = await client.get(f"/api/v1/profiles/{target}")
         assert_contract(response.json(), "ProfileReadApiResponse")
         data = response.json()["data"]
         assert data["profileType"] == "OTHER"
@@ -469,8 +476,47 @@ async def test_multiple_active_records_require_reconciliation(client, sessions, 
     assert (await client.get("/api/v1/founder-passport")).status_code == 409
 
 
+async def test_profile_uses_user_id_from_verified_access_token(identity, monkeypatch):
+    settings = Settings(_env_file=None, jwt_secret_key="test-secret-key-" * 3)
+    monkeypatch.setattr(auth_service, "get_settings", lambda: settings)
+    monkeypatch.setattr(helper_utils, "get_settings", lambda: settings)
+    captured_user_ids = []
+
+    async def capture_controller_user_id(request, database, user_id, profile_id=None):
+        captured_user_ids.append(user_id)
+        return JSONResponse({"user_id": str(user_id)})
+
+    monkeypatch.setattr(
+        api_routes.profiles_controller,
+        "get_profile",
+        capture_controller_user_id,
+    )
+    monkeypatch.setitem(app.dependency_overrides, get_db_session, lambda: None)
+    monkeypatch.delitem(app.dependency_overrides, get_current_user, raising=False)
+    token = helper_utils.get_jwt(
+        {"user_id": str(identity.id)},
+        timedelta(minutes=5),
+        "access",
+    )
+
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app),
+        base_url="http://test",
+    ) as client:
+        response = await client.get(
+            "/api/v1/profiles",
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        missing_token = await client.get("/api/v1/profiles")
+
+    assert response.status_code == 200, response.text
+    assert captured_user_ids == [identity.id]
+    assert response.json()["user_id"] == str(identity.id)
+    assert missing_token.status_code == 401
+
+
 async def test_unknown_account_is_not_created_by_profile_editor(client):
-    app.dependency_overrides[get_current_user] = lambda: AuthenticatedUser(uuid4(), "new@example.org", True)
+    app.dependency_overrides[get_current_user] = lambda: uuid4()
     assert (
         await client.put("/api/v1/profiles", json={"profile": {"display_name": "New"}})
     ).status_code == 404
@@ -485,8 +531,10 @@ async def test_founder_access_required(client, sessions, identity, role, active)
     assert (await client.get("/api/v1/founder-passport")).status_code == 403
 
 
-async def test_unverified_identity_cannot_submit(client, identity):
-    app.dependency_overrides[get_current_user] = lambda: AuthenticatedUser(identity.id, identity.email, False)
+async def test_unverified_identity_cannot_submit(client, sessions, identity):
+    async with sessions.begin() as session:
+        user = await session.get(User, identity.id)
+        user.is_verified = False
     assert (await client.post("/api/v1/founder-passport", files=submission())).status_code == 403
 
 
@@ -510,7 +558,8 @@ async def test_malformed_bodies_and_query_parameters(client):
     assert (await client.put("/api/v1/profiles", json=[])).status_code == 422
     assert (await client.put("/api/v1/profiles", files=[("profile", (None, "bad"))])).status_code == 400
     assert (await client.put("/api/v1/profiles", files=parts(profile={}) * 2)).status_code == 400
-    assert (await client.get("/api/v1/profiles?profile_id=bad")).status_code == 422
+    assert (await client.get("/api/v1/profiles?profile_id=bad")).status_code == 400
+    assert (await client.get("/api/v1/profiles/not-a-uuid")).status_code == 422
     assert (await client.get("/api/v1/profiles?unknown=x")).status_code == 400
     assert (
         await client.post("/api/v1/founder-passport", files=parts(passport_details={}))

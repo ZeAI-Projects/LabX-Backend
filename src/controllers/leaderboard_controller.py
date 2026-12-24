@@ -9,7 +9,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.models.leaderboard_schemas import LeaderboardQuery
 from src.service import leaderboard_service
-from src.service.auth_service import AuthenticatedUser
 from src.utils.api_errors import envelope
 
 logger = logging.getLogger(__name__)
@@ -19,15 +18,6 @@ logger = logging.getLogger(__name__)
 MOCK_USER_ID = uuid.UUID(
     "31b3e1f7-b781-49d9-9139-8bc18d336eaa"
 )
-MOCK_USER_EMAIL = "developer@example.org"
-
-MOCK_IDENTITY = AuthenticatedUser(
-    id=MOCK_USER_ID,
-    email=MOCK_USER_EMAIL,
-    email_verified=True,
-)
-
-
 async def get_leaderboard(
     request: Request,
     database: AsyncSession,
@@ -36,17 +26,15 @@ async def get_leaderboard(
     """Retrieve the leaderboard for the current founder."""
 
     try:
-        identity = MOCK_IDENTITY
-
         result = await leaderboard_service.get_leaderboard(
             database=database,
-            user_id=identity.id,
+            user_id=MOCK_USER_ID,
             query=query,
         )
 
         logger.info(
             "Leaderboard retrieved successfully for user_id=%s",
-            identity.id,
+            MOCK_USER_ID,
         )
 
         return envelope(
@@ -59,6 +47,6 @@ async def get_leaderboard(
     except Exception:
         logger.exception(
             "Failed to retrieve leaderboard for user_id=%s",
-            MOCK_IDENTITY.id,
+            MOCK_USER_ID,
         )
         raise

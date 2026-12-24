@@ -77,7 +77,7 @@ async def test_unexpected_dependency_failure_keeps_cors_and_safe_error(identity,
         raise RuntimeError("private connection details")
 
     application.dependency_overrides[get_db_session] = failed_database
-    application.dependency_overrides[get_current_user] = lambda: identity
+    application.dependency_overrides[get_current_user] = lambda: identity.id
     async with httpx.AsyncClient(
         transport=httpx.ASGITransport(app=application), base_url="http://test"
     ) as client:

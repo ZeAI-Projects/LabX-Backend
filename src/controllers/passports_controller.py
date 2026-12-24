@@ -7,7 +7,6 @@ import uuid
 from fastapi import Request, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.service.auth_service import AuthenticatedUser
 from src.service import passport_service
 from src.utils.api_errors import envelope
 from src.utils.passport_utils import parse_passport_application
@@ -18,36 +17,20 @@ logger = logging.getLogger(__name__)
 
 
 # =========================================================
-# TEMPORARY MOCK IDENTITY - LOCAL TESTING ONLY
-# =========================================================
-
-MOCK_USER_ID = uuid.UUID(
-    "31b3e1f7-b781-49d9-9139-8bc18d336eaa"
-)
-
-MOCK_USER_EMAIL = "developer@example.org"
-
-MOCK_IDENTITY = AuthenticatedUser(
-    id=MOCK_USER_ID,
-    email=MOCK_USER_EMAIL,
-    email_verified=True,
-)
-
-
-# =========================================================
 # GET FOUNDER PASSPORT
 # =========================================================
 
 async def get_founder_passport(
     request: Request,
     database: AsyncSession,
+    user_id: uuid.UUID,
 ) -> dict:
 
     validate_query(request.query_params, set())
 
     result = await passport_service.get_founder_passport(
         database=database,
-        identity=MOCK_IDENTITY,
+        user_id=user_id,
     )
 
     payload = result.model_dump(mode="json")
@@ -61,7 +44,7 @@ async def get_founder_passport(
 
     logger.info(
         "Founder Passport retrieved successfully. user_id=%s",
-        MOCK_USER_ID,
+        user_id,
     )
 
     return envelope(
@@ -80,6 +63,7 @@ async def post_founder_passport(
     request: Request,
     response: Response,
     database: AsyncSession,
+    user_id: uuid.UUID,
 ) -> dict:
 
     validate_query(request.query_params, set())
@@ -88,14 +72,14 @@ async def post_founder_passport(
     action, details, confirmation, evidence = (
         await parse_passport_application(
             request=request,
-            owner=MOCK_USER_ID,
+            owner=user_id,
         )
     )
 
     # Execute Passport service.
     result = await passport_service.save_founder_passport(
         database=database,
-        identity=MOCK_IDENTITY,
+        user_id=user_id,
         action=action,
         application=details,
         confirmation=confirmation,
@@ -114,7 +98,7 @@ async def post_founder_passport(
     logger.info(
         "Founder Passport %s successfully. user_id=%s",
         action,
-        MOCK_USER_ID,
+        user_id,
     )
 
     return envelope(

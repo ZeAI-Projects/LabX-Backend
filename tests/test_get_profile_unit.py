@@ -55,7 +55,7 @@ async def test_get_own_profile_returns_identity_and_empty_activity(profile_unit,
     database, repository, owner = profile_unit
 
     # Act: call the business logic used by GET /api/v1/profiles.
-    result = await profile_service.get_profile(database, identity)
+    result = await profile_service.get_profile(database, identity.id)
 
     # Assert: verify the result, including the private email in the owner view.
     assert result.profileType == "SELF"
@@ -90,7 +90,7 @@ async def test_get_profile_reports_totals_and_only_two_newest_projects(profile_u
     repository.get_achievements.return_value = [(achievement, awarded_at)]
     repository.completed_missions.return_value = 4
 
-    result = await profile_service.get_profile(database, identity)
+    result = await profile_service.get_profile(database, identity.id)
 
     assert result.overview.kpi.model_dump() == {
         "projects_count": 3,
@@ -120,7 +120,7 @@ async def test_selected_profile_redacts_private_fields(profile_unit, identity, s
     )
     repository.get_user.side_effect = [owner, target]
 
-    result = await profile_service.get_profile(database, identity, profile_id=target_id)
+    result = await profile_service.get_profile(database, identity.id, profile_id=target_id)
 
     assert result.profileType == "OTHER"
     assert result.profile_details.user_uuid == target_id
@@ -139,7 +139,7 @@ async def test_missing_signed_in_founder_returns_404(profile_unit, identity):
     repository.get_user.return_value = None
 
     with pytest.raises(ApiError) as error:
-        await profile_service.get_profile(database, identity)
+        await profile_service.get_profile(database, identity.id)
 
     assert error.value.status == 404
     repository.get_projects.assert_not_awaited()
@@ -150,7 +150,7 @@ async def test_missing_selected_founder_returns_404(profile_unit, identity):
     repository.get_user.side_effect = [owner, None]
 
     with pytest.raises(ApiError) as error:
-        await profile_service.get_profile(database, identity, profile_id=uuid4())
+        await profile_service.get_profile(database, identity.id, profile_id=uuid4())
 
     assert error.value.status == 404
 
@@ -161,7 +161,7 @@ async def test_inactive_or_nonfounder_caller_returns_403(profile_unit, identity,
     owner.role, owner.is_active = role, is_active
 
     with pytest.raises(ApiError) as error:
-        await profile_service.get_profile(database, identity)
+        await profile_service.get_profile(database, identity.id)
 
     assert error.value.status == 403
     repository.get_projects.assert_not_awaited()
@@ -173,6 +173,6 @@ async def test_inactive_selected_founder_returns_403(profile_unit, identity):
     repository.get_user.side_effect = [owner, target]
 
     with pytest.raises(ApiError) as error:
-        await profile_service.get_profile(database, identity, profile_id=target.id)
+        await profile_service.get_profile(database, identity.id, profile_id=target.id)
 
     assert error.value.status == 403

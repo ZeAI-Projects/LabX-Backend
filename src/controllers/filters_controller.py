@@ -10,7 +10,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.models.filter_schemas import FilterQuery, FilterResponse
 from src.service import filter_service
-from src.service.auth_service import AuthenticatedUser
 from src.utils.api_errors import QueryValidationError
 from src.validators.validator import (
     validate_filter_user,
@@ -28,15 +27,6 @@ logger = logging.getLogger(__name__)
 MOCK_USER_ID = uuid.UUID(
     "31b3e1f7-b781-49d9-9139-8bc18d336eaa"
 )
-
-MOCK_USER_EMAIL = "developer@example.org"
-
-MOCK_IDENTITY = AuthenticatedUser(
-    id=MOCK_USER_ID,
-    email=MOCK_USER_EMAIL,
-    email_verified=True,
-)
-
 
 # =========================================================
 # VALIDATE FILTER QUERY
@@ -93,19 +83,19 @@ async def get_filter_options(
     # Validate the requested user against mock identity.
     validate_filter_user(
         query.user_uuid,
-        MOCK_IDENTITY.id,
+        MOCK_USER_ID,
     )
 
     # Execute Filter service.
     result = await filter_service.get_filter_options(
         database=database,
-        user_id=MOCK_IDENTITY.id,
+        user_id=MOCK_USER_ID,
         query=query,
     )
 
     logger.info(
         "Filter options retrieved successfully. user_id=%s",
-        MOCK_IDENTITY.id,
+        MOCK_USER_ID,
     )
 
     # Return Filter API response.

@@ -338,9 +338,9 @@ paths:
     get:
       tags:
       - Profile
-      summary: Get own or another founder profile
+      summary: Get the authenticated founder profile
       description: |-
-        Omit `profile_id` for the signed-in founder's overview (`SELF`). Specify another founder's UUID for their public profile (`OTHER`). The owner's view includes profile completion, follower and following counts, and activity totals for projects, completed missions, earned badges and LabX Points. Both views can show skills, interests, goals, professional background, education, links, project progression and earned achievements according to what is available to the viewer.
+        Return the signed-in founder's overview (`SELF`). The owner's view includes profile completion, follower and following counts, and activity totals for projects, completed missions, earned badges and LabX Points. It can also show skills, interests, goals, professional background, education, links, project progression and earned achievements according to what is available to the viewer.
 
         Example URL: http://localhost:8000/api/v1/profiles
       x-frd-workflow-reference: PROFILE-002; PROFILE-003; PROFILE-004; PROFILE-006; PROFILE-008
@@ -350,15 +350,6 @@ paths:
         and data.founder_passport respectively. Runtime conformance is unverified.
       parameters:
       - $ref: '#/components/parameters/Authorization'
-      - name: profile_id
-        in: query
-        required: false
-        description: Optional founder profile UUID. Omit it to retrieve your own profile; provide it to
-          retrieve another founder's profile.
-        schema:
-          type: string
-          format: uuid
-          example: 550e8400-e29b-41d4-a716-446655440001
       security:
       - bearerAuth: []
       responses:
@@ -693,6 +684,46 @@ paths:
                   profileAvailability: AVAILABLE
                 request_id: 550e8400-e29b-41d4-a716-446655440000
                 timestamp: '2026-12-11T06:30:00Z'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ProfileValidationError'
+        '500':
+          $ref: '#/components/responses/InternalServerError'
+  /profiles/{profile_id}:
+    servers:
+    - url: http://localhost:8000/api/v1
+      description: Local Development Server
+    get:
+      tags:
+      - Profile
+      summary: Get a public founder profile
+      description: Retrieve the redacted public profile for the founder identified by `profile_id`.
+      parameters:
+      - $ref: '#/components/parameters/Authorization'
+      - name: profile_id
+        in: path
+        required: true
+        description: Founder profile UUID.
+        schema:
+          type: string
+          format: uuid
+          example: 550e8400-e29b-41d4-a716-446655440001
+      security:
+      - bearerAuth: []
+      responses:
+        '200':
+          description: Profile retrieved successfully. Example data is illustrative.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProfileReadApiResponse'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
