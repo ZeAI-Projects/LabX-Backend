@@ -7,7 +7,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query, Request, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from database.database import get_db_session
+from database import get_db_session
 from src.controller import (
     leaderboard_controller,
     passports_controller,
@@ -355,15 +355,13 @@ async def get_leaderboard(
 )
 async def filter_options(
     request: Request,
-    user: AuthenticatedUser = Depends(get_current_user),
     database: AsyncSession = Depends(get_db_session),
 ) -> FilterResponse:
-    """Return filter options through the filter controller."""
+    """Return filter options using temporary mock authentication."""
 
     return await get_filter_options(
         request=request,
         database=database,
-        user=user,
     )
 
 

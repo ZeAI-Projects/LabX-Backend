@@ -7,7 +7,7 @@ import httpx
 import pytest
 
 from config import get_settings
-from database.database import get_db_session
+from database import get_db_session
 from main import app, create_app
 from src.service import filter_service
 from src.service.auth_service import get_current_user

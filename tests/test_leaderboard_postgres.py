@@ -12,7 +12,7 @@ from sqlalchemy import text
 from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
-from database.database import get_db_session
+from database import get_db_session
 from main import app
 from src.models.leaderboard_schemas import LeaderboardQuery
 from src.repository.leaderboard_repository import get_activity

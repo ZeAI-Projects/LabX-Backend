@@ -12,7 +12,7 @@ import pytest
 import yaml
 from sqlalchemy import inspect, select
 
-from database.database import base
+from database import base
 from main import app
 from src.models.passport_model import FounderPassport
 from src.models.profile_model import User
