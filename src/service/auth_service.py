@@ -2,18 +2,46 @@ import logging
 import uuid
 from typing import Any
 
+from fastapi import Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from config import get_settings
 from src.models.auth_model import User, UserRole
 from src.repository import auth_repository
+from src.utils.api_errors import ApiError
 from src.utils.helper_utils import (
     SupabaseAuthError,
     generate_unique_username,
     session_tokens,
     supabase_request,
+    verify_jwt,
 )
+from src.validators.auth_validations import validate_bearer_refresh_token
 
 logger = logging.getLogger(__name__)
+
+
+async def get_current_user(request: Request) -> uuid.UUID:
+    """Verify the access token and return its user UUID."""
+    settings = get_settings()
+    if not settings.auth_enabled:
+        if settings.dev_user_id is None:
+            raise ApiError(401, "A configured development identity is required.")
+        return settings.dev_user_id
+
+    access_token = validate_bearer_refresh_token(
+        request.headers.get("Authorization", "")
+    )
+    if access_token is None:
+        raise ApiError(401, "A Bearer access token is required.")
+
+    try:
+        claims = verify_jwt(access_token)
+        if claims.get("token_type") != "access":
+            raise ValueError("Invalid token type")
+        return uuid.UUID(str(claims["user_id"]))
+    except (KeyError, TypeError, ValueError) as exc:
+        raise ApiError(401, "A valid access token is required.") from exc
 
 
 class EmailAlreadyRegisteredError(ValueError):
@@ -179,7 +207,7 @@ async def login(
             "name": user.name,
             "username": user.username,
             "email": user.email,
-            "role": user.role.value,
+            "role": user.role.value.lower(),
             "is_active": user.is_active,
             "is_verified": user.is_verified,
         }

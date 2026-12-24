@@ -13,7 +13,7 @@ from pydantic import BaseModel, ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from config import get_settings
-from src.models.auth_model import User, UserRole
+from src.models.profile_model import User, UserRole
 from src.repository import auth_repository
 
 
@@ -162,7 +162,7 @@ async def generate_unique_username(
 
 def role_name(role: UserRole) -> str:
     """Return the serialized name of a user role."""
-    return role.value
+    return role.value.lower()
 
 
 def profile(user: User) -> dict[str, str]:

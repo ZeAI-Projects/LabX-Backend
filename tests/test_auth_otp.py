@@ -316,12 +316,6 @@ class AuthenticationOtpTests(unittest.IsolatedAsyncioTestCase):
         app = FastAPI()
         app.include_router(router, prefix="/api/v1")
         openapi_paths = app.openapi()["paths"]
-        authentication_paths = {
-            (path, method.upper())
-            for path, operations in openapi_paths.items()
-            if path not in {"/api/v1/", "/api/v1/health"}
-            for method in operations
-        }
         expected_paths = {
             ("/api/v1/register", "POST"),
             ("/api/v1/login", "POST"),
@@ -329,6 +323,13 @@ class AuthenticationOtpTests(unittest.IsolatedAsyncioTestCase):
             ("/api/v1/send-otp", "POST"),
             ("/api/v1/verify-otp", "POST"),
             ("/api/v1/forget-password", "POST"),
+        }
+        authentication_path_names = {path for path, _ in expected_paths}
+        authentication_paths = {
+            (path, method.upper())
+            for path, operations in openapi_paths.items()
+            if path in authentication_path_names
+            for method in operations
         }
         self.assertEqual(authentication_paths, expected_paths)
         self.assertNotIn("/api/v1/verify-recover-otp", openapi_paths)

@@ -6,7 +6,9 @@ from fastapi.openapi.utils import get_openapi
 from fastapi.responses import JSONResponse
 import uvicorn
 
+from config import get_settings
 from src.routes.routes import router
+from src.utils.api_errors import ApiError, api_error_handler
 from src.utils.helper_utils import send_error_response
 
 
@@ -17,6 +19,7 @@ app = FastAPI(
     version="1.0.0",
 )
 app.include_router(router, prefix="/api/v1")
+app.add_exception_handler(ApiError, api_error_handler)
 
 
 @app.exception_handler(Exception)
@@ -70,6 +73,12 @@ def custom_openapi() -> dict[str, Any]:
             "description": "Use the LabX refresh token to obtain a new token pair.",
         },
     )
+    if not get_settings().auth_enabled:
+        for operations in openapi_schema.get("paths", {}).values():
+            for operation in operations.values():
+                if isinstance(operation, dict):
+                    operation.pop("security", None)
+        components.pop("securitySchemes", None)
     app.openapi_schema = openapi_schema
     return app.openapi_schema
 
