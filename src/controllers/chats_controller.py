@@ -24,8 +24,8 @@ from src.service import chats_service
 from src.utils.helper_utils import (
     get_or_create_request_id,
     log_sanitized_exception,
-    send_api_response,
-    send_internal_error_response,
+    send_response,
+    send_error_response,
 )
 
 logger = logging.getLogger(__name__)
@@ -58,20 +58,20 @@ async def get_chats(
             sort_order=sort_order,
             user_id=MOCK_USER_ID,
         )
-        return send_api_response(
+        return send_response(
             status_code=status.HTTP_200_OK,
             message="Chats retrieved successfully",
             data=jsonable_encoder(chats),
         )
     except InvalidUserSelectionError:
-        return send_api_response(
+        return send_response(
             status_code=status.HTTP_404_NOT_FOUND,
             message="Not Found",
             error="The requested user was not found or is inactive.",
         )
     except Exception as exc:
         log_sanitized_exception(logger, "get_chats", request_id, exc)
-        return send_internal_error_response()
+        return send_error_response()
 
 
 # ============================================================
@@ -92,18 +92,18 @@ async def get_chat_by_id(
             user_id=MOCK_USER_ID,
         )
         if chat is None:
-            return send_api_response(
+            return send_response(
                 status_code=status.HTTP_404_NOT_FOUND,
                 message="Not Found",
                 error="The requested Chat or resource was not found.",
             )
-        return send_api_response(
+        return send_response(
             status_code=status.HTTP_200_OK,
             message="Chat retrieved successfully",
             data={"chats": jsonable_encoder(chat)},
         )
     except InvalidUserSelectionError:
-        return send_api_response(
+        return send_response(
             status_code=status.HTTP_404_NOT_FOUND,
             message="Not Found",
             error="The requested user was not found or is inactive.",
@@ -112,7 +112,7 @@ async def get_chat_by_id(
         log_sanitized_exception(
             logger, "get_chat_by_id database failure", request_id, exc
         )
-        return send_api_response(
+        return send_response(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             message="Internal Server Error",
             error="A database failure prevented the request from being completed.",
@@ -121,14 +121,14 @@ async def get_chat_by_id(
         log_sanitized_exception(
             logger, "get_chat_by_id invalid persisted data", request_id, exc
         )
-        return send_api_response(
+        return send_response(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             message="Internal Server Error",
             error="The Chat conversation data is malformed.",
         )
     except Exception as exc:
         log_sanitized_exception(logger, "get_chat_by_id", request_id, exc)
-        return send_internal_error_response()
+        return send_error_response()
 
 
 # ============================================================
@@ -159,7 +159,7 @@ async def create_or_update_chat(
         try:
             request_payload = await request.json()
         except (JSONDecodeError, UnicodeDecodeError):
-            return send_api_response(
+            return send_response(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 message="Bad Request",
                 error="Request body must contain valid JSON",
@@ -173,7 +173,7 @@ async def create_or_update_chat(
                 f"{'.'.join(str(part) for part in error['loc'])}: {error['msg']}"
                 for error in errors
             )
-            return send_api_response(
+            return send_response(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 message="Bad Request",
                 error=validation_error or "Request body is invalid",
@@ -225,13 +225,13 @@ async def create_or_update_chat(
             }
         )
     except chats_service.ChatNotFoundError:
-        return send_api_response(
+        return send_response(
             status_code=status.HTTP_404_NOT_FOUND,
             message="Not Found",
             error="The requested Chat was not found.",
         )
     except chats_service.RoadmapNotFoundError:
-        return send_api_response(
+        return send_response(
             status_code=status.HTTP_404_NOT_FOUND,
             message="Not Found",
             error=(
@@ -240,20 +240,20 @@ async def create_or_update_chat(
             ),
         )
     except chats_service.ChatWriteValidationError as exc:
-        return send_api_response(
+        return send_response(
             status_code=status.HTTP_400_BAD_REQUEST,
             message="Bad Request",
             error=str(exc),
         )
     except InvalidUserSelectionError:
-        return send_api_response(
+        return send_response(
             status_code=status.HTTP_404_NOT_FOUND,
             message="Not Found",
             error="The requested user was not found or is inactive.",
         )
     except Exception as exc:
         log_sanitized_exception(logger, "create_or_update_chat", request_id, exc)
-        return send_internal_error_response()
+        return send_error_response()
 
 
 # ============================================================
@@ -271,7 +271,7 @@ async def rename_chat(
         try:
             request_payload = await request.json()
         except (JSONDecodeError, UnicodeDecodeError):
-            return send_api_response(
+            return send_response(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 message="Bad Request",
                 error="Request body must contain valid JSON",
@@ -285,7 +285,7 @@ async def rename_chat(
                 f"{'.'.join(str(part) for part in error['loc'])}: {error['msg']}"
                 for error in errors
             )
-            return send_api_response(
+            return send_response(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 message="Bad Request",
                 error=validation_error or "Request body is invalid",
@@ -299,25 +299,25 @@ async def rename_chat(
             chat_name=chat_name,
         )
         if chat is None:
-            return send_api_response(
+            return send_response(
                 status_code=status.HTTP_404_NOT_FOUND,
                 message="Not Found",
                 error="The requested Chat was not found.",
             )
-        return send_api_response(
+        return send_response(
             status_code=status.HTTP_200_OK,
             message="Chat renamed successfully",
             data={"chats": jsonable_encoder(chat)},
         )
     except InvalidUserSelectionError:
-        return send_api_response(
+        return send_response(
             status_code=status.HTTP_404_NOT_FOUND,
             message="Not Found",
             error="The requested user was not found or is inactive.",
         )
     except Exception as exc:
         log_sanitized_exception(logger, "rename_chat", request_id, exc)
-        return send_internal_error_response()
+        return send_error_response()
 
 
 # ============================================================
@@ -338,12 +338,12 @@ async def delete_chat(
             user_id=MOCK_USER_ID,
         )
         if deleted_chat_id is None:
-            return send_api_response(
+            return send_response(
                 status_code=status.HTTP_404_NOT_FOUND,
                 message="Not Found",
                 error="The requested Chat was not found.",
             )
-        return send_api_response(
+        return send_response(
             status_code=status.HTTP_200_OK,
             message="Chat deleted successfully",
             data={
@@ -352,14 +352,14 @@ async def delete_chat(
             },
         )
     except InvalidUserSelectionError:
-        return send_api_response(
+        return send_response(
             status_code=status.HTTP_404_NOT_FOUND,
             message="Not Found",
             error="The requested user was not found or is inactive.",
         )
     except Exception as exc:
         log_sanitized_exception(logger, "delete_chat", request_id, exc)
-        return send_internal_error_response()
+        return send_error_response()
 
 
 # ============================================================
@@ -371,11 +371,11 @@ async def get_suggestions(request: Request, database: AsyncSession) -> JSONRespo
     request_id = get_or_create_request_id(request)
     try:
         suggestions = await chats_service.get_suggestions(database)
-        return send_api_response(
+        return send_response(
             status_code=status.HTTP_200_OK,
             message="Suggestions retrieved successfully",
             data={"suggestions": jsonable_encoder(suggestions)},
         )
     except Exception as exc:
         log_sanitized_exception(logger, "get_suggestions", request_id, exc)
-        return send_internal_error_response()
+        return send_error_response()
