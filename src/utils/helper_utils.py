@@ -162,7 +162,8 @@ async def generate_unique_username(
 
 def role_name(role: UserRole) -> str:
     """Return the serialized name of a user role."""
-    return role.value.lower()
+    value = getattr(role, "value", role)
+    return str(value).lower()
 
 
 def profile(user: User) -> dict[str, str]:
@@ -241,6 +242,46 @@ def verify_jwt(token: str) -> dict[str, Any]:
     except Exception as exc:
         logger.exception("Failed to verify JWT")
         raise ValueError("Invalid or expired token") from exc
+
+
+def send_error_response(
+    status_code: int,
+    message: str,
+    error: str,
+    error_code: str,
+) -> JSONResponse:
+    """Create a consistent API error response."""
+    return JSONResponse(
+        status_code=status_code,
+        content={
+            "status": status_code,
+            "message": message,
+            "error": error,
+            "request_id": str(uuid.uuid4()),
+            "timestamp": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+            "error_code": error_code,
+        },
+    )
+
+
+def send_error_response(
+    status_code: int,
+    message: str,
+    error: str,
+    error_code: str,
+) -> JSONResponse:
+    """Create a consistent API error response."""
+    return JSONResponse(
+        status_code=status_code,
+        content={
+            "status": status_code,
+            "message": message,
+            "error": error,
+            "request_id": str(uuid.uuid4()),
+            "timestamp": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+            "error_code": error_code,
+        },
+    )
 
 
 def is_valid_uuid(value: str) -> bool:

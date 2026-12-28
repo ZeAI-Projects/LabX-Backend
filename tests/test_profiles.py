@@ -551,6 +551,13 @@ async def test_missing_token_rejected_for_all_feature_routes(client):
         assert_contract(response.json(), "ErrorResponse")
 
 
+async def test_achievement_routes_reject_missing_token(client):
+    app.dependency_overrides.pop(get_current_user)
+    for path in ("/achievements", f"/achievements/{uuid4()}"):
+        response = await client.get("/api/v1" + path)
+        assert response.status_code == 401
+
+
 async def test_malformed_bodies_and_query_parameters(client):
     assert (
         await client.put("/api/v1/profiles", content="broken", headers={"content-type": "application/json"})

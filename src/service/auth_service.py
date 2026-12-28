@@ -200,14 +200,14 @@ async def login(
             json={"email": email, "password": password},
         )
         user = await auth_repository.get_user_by_email(database, email)
-        
+        print(f"User fetched from database: {user}")
         # for log purporse
         user_json = {
             "id": str(user.id),
             "name": user.name,
             "username": user.username,
             "email": user.email,
-            "role": user.role.value.lower(),
+            "role": getattr(user.role, "value", user.role).lower(),
             "is_active": user.is_active,
             "is_verified": user.is_verified,
         }

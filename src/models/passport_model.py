@@ -20,7 +20,7 @@ from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from database import base
-from src.models.base import ER_ENUM, JSON_VALUE, STRING_ARRAY
+from src.models.base import ER_ENUM, JSON_VALUE, STRING_ARRAY, database_now
 
 
 class FounderPassport(base):
@@ -79,7 +79,7 @@ class FounderPassport(base):
         JSON_VALUE,
         nullable=False,
         default=dict,
-        server_default=text("'{}'::jsonb"),
+        server_default=text("'{}'"),
     )
 
     document_urls: Mapped[list[str] | None] = mapped_column(
@@ -139,6 +139,7 @@ class FounderPassport(base):
 
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=False),
+        default=database_now,
         nullable=False,
     )
 

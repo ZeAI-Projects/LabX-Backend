@@ -1,6 +1,3 @@
- 
-"""All HTTP routes and dependencies for the application APIs."""
- 
 import uuid
 from typing import Annotated
  
@@ -8,6 +5,10 @@ from fastapi import APIRouter, Depends, Query, Request, Response, status
 from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.controllers.achievements_controller import (
+    get_achievement_by_uuid,
+    get_achievements,
+)
 from database import get_db_session
 from src.controllers.auth_controller import (
     register,
@@ -468,7 +469,51 @@ async def get_leaderboard(
         database,
         query,
     )
- 
+
+# --------------------------------------------------
+# ACHIEVEMENTS
+# --------------------------------------------------
+
+@router.get(
+    "/achievements",
+    openapi_extra={"security": [{"bearerAuth": []}]},
+)
+async def achievements(
+    status: str | None = None,
+    search: str | None = None,
+    category: str | None = None,
+    sort: str | None = None,
+    page: int = 1,
+    limit: int = 10,
+    user_id: uuid.UUID = Depends(get_current_user),
+    database: AsyncSession = Depends(get_db_session),
+):
+    return await get_achievements(
+        database=database,
+        status=status,
+        search=search,
+        category=category,
+        sort=sort,
+        page=page,
+        limit=limit,
+        user_id=user_id,
+    )
+
+
+@router.get(
+    "/achievements/{achievement_uuid}",
+    openapi_extra={"security": [{"bearerAuth": []}]},
+)
+async def achievement_detail(
+    achievement_uuid: uuid.UUID,
+    user_id: uuid.UUID = Depends(get_current_user),
+    database: AsyncSession = Depends(get_db_session),
+):
+    return await get_achievement_by_uuid(
+        achievement_uuid,
+        database,
+        user_id=user_id,
+    )
  
 # --------------------------------------------------
 # FILTER OPTIONS
@@ -511,5 +556,3 @@ async def filter_options(
  
  
 router.include_router(api_router)
- 
- 

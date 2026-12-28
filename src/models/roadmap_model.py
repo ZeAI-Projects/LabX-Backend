@@ -1,28 +1,15 @@
+"""Compatibility exports for canonical roadmap models."""
 
-"""
-Roadmap model exports.
-
-All roadmap SQLAlchemy models are defined in profile_model.py.
-This module only re-exports those classes to prevent duplicate
-table registration in SQLAlchemy metadata.
-"""
-
-from src.models.profile_model import (
-    Domain,
-    Roadmap,
-    MissionSubmission,
-    Stage,
-    Level,
-    LevelProgress,
-    RoadmapDetail,
-)
+from src.models.domain_model import Domain
+from src.models.roadmap_model_file import Roadmap
+from src.models.mission_model import Mission
+from src.models.mission_submission_model import MissionSubmission
+from src.models.stage_model import Stage
+from src.models.level_model import Level
+from src.models.level_progress_model import LevelProgress
+from src.models.roadmap_detail_model import RoadmapDetail
 
 __all__ = [
-    "Domain",
-    "Roadmap",
-    "MissionSubmission",
-    "Stage",
-    "Level",
-    "LevelProgress",
-    "RoadmapDetail",
+    "Domain", "Roadmap", "Mission", "MissionSubmission",
+    "Stage", "Level", "LevelProgress", "RoadmapDetail",
 ]
