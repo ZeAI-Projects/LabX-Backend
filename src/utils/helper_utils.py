@@ -162,7 +162,8 @@ async def generate_unique_username(
 
 def role_name(role: UserRole) -> str:
     """Return the serialized name of a user role."""
-    return role.value.lower()
+    value = getattr(role, "value", role)
+    return str(value).lower()
 
 
 def profile(user: User) -> dict[str, str]:

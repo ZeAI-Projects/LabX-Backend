@@ -13,7 +13,6 @@ from src.validators.achievements_validations import validate_achievement_list_pa
 
 
 logger = logging.getLogger(__name__)
-MOCK_USER_ID = uuid.UUID("8e8f55d4-0f9c-4b79-86ea-0f59a4b99ded")
 
 
 def _timestamp() -> str:
@@ -58,7 +57,8 @@ async def get_achievements(
     sort: str | None = None,
     page: int = 1,
     limit: int = 10,
-    user_id: uuid.UUID | None = None,
+    *,
+    user_id: uuid.UUID,
 ) -> JSONResponse:
     """Handle the achievement list HTTP request."""
     try:
@@ -76,7 +76,6 @@ async def get_achievements(
                 "Invalid query parameters",
                 "BAD_REQUEST",
             )
-        user_id = MOCK_USER_ID
         print(status,'statussss')
         achievements = await achievements_service.get_achievements(
             database,
@@ -103,13 +102,14 @@ async def get_achievements(
 async def get_achievement_by_uuid(
     achievement_uuid: uuid.UUID,
     database: AsyncSession,
+    user_id: uuid.UUID,
 ) -> JSONResponse:
     """Handle the achievement detail HTTP request."""
     try:
         achievement = await achievements_service.get_achievement_by_uuid(
             database,
             achievement_uuid,
-            user_id=MOCK_USER_ID,
+            user_id=user_id,
         )
         if achievement is None:
             return _error_response(

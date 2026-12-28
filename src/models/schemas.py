@@ -125,3 +125,11 @@ class AchievementPagination(BaseModel):
     limit: int
     total_count: int
     total_pages: int
+
+
+# Central schema exports. Feature modules remain compatibility imports.
+from src.models.common_schemas import *  # noqa: F403
+from src.models.filter_schemas import *  # noqa: F403
+from src.models.leaderboard_schemas import *  # noqa: F403
+from src.models.passport_schemas import *  # noqa: F403
+from src.models.profile_schemas import *  # noqa: F403
