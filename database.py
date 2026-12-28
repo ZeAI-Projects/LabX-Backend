@@ -1,5 +1,6 @@
 from functools import lru_cache
 
+from sqlalchemy.engine import make_url
 from sqlalchemy.ext.asyncio import (
     AsyncSession,
     async_sessionmaker,
@@ -42,12 +43,13 @@ def database_engine() -> AsyncEngine:
 
 @lru_cache
 def session_factory() -> async_sessionmaker[AsyncSession]:
-    engine = database_engine()
-
-    return async_sessionmaker(
-        engine,
-        expire_on_commit=False,
-    )
+    # SQLAlchemy uses the project DATABASE_URL from the server environment only.
+    # No public client or browser should receive this credential.
+    database_url = make_url(get_settings().database_url)
+    if database_url.drivername in {"postgres", "postgresql"}:
+        database_url = database_url.set(drivername="postgresql+asyncpg")
+    engine = create_async_engine(database_url, pool_pre_ping=True)
+    return async_sessionmaker(engine, expire_on_commit=False)
 
 
 base = declarative_base()
