@@ -1,8 +1,10 @@
 import uuid
-from typing import Annotated
- 
+from typing import Literal,Annotated
+from collections.abc import Awaitable, Callable
+
 from fastapi import APIRouter, Depends, Query, Request, Response, status
 from fastapi.responses import JSONResponse
+from fastapi.routing import APIRoute
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.controllers.achievements_controller import (
@@ -17,6 +19,24 @@ from src.controllers.auth_controller import (
     send_otp,
     verify_otp,
     forget_password,
+)
+from src.controllers.chats_controller import (
+    CHAT_WRITE_REQUEST_ADAPTER,
+    create_or_update_chat,
+    delete_chat,
+    get_chat_by_id,
+    get_chats,
+    get_suggestions,
+    rename_chat,
+)
+from src.models.chat_schemas import (
+    ChatDeleteResponse,
+    ChatDetailResponse,
+    ChatListResponse,
+    ChatRenameRequest,
+    ChatRenameResponse,
+    ErrorResponse,
+    SuggestionsResponse,
 )
 from src.models.schemas import (
     AuthEnvelope,
@@ -57,32 +77,33 @@ from src.utils.openapi_utils import (
 )
 from src.utils.route_utils import QueryErrorRoute
 from src.validators.validator import validate_scalar_parameters
- 
- 
+
+POSTGRES_BIGINT_MAX = (1 << 63) - 1
+
 router = APIRouter()
- 
+
 api_router = APIRouter(
     route_class=QueryErrorRoute,
 )
- 
- 
+
+
 # --------------------------------------------------
 # VALIDATION
 # --------------------------------------------------
- 
+
 def validate_leaderboard_query(request: Request) -> None:
     """Validate repeated scalar leaderboard parameters."""
- 
+
     validate_scalar_parameters(
         request.query_params,
         LeaderboardQuery.model_fields,
     )
- 
- 
+
+
 # --------------------------------------------------
 # LEGACY ROUTES
 # --------------------------------------------------
- 
+
 @router.get("/")
 def index() -> str:
     """Return the root welcome message."""
@@ -249,7 +270,7 @@ async def forget_account_password(request: Request) -> JSONResponse:
 # --------------------------------------------------
 # PROFILE
 # --------------------------------------------------
- 
+
 @api_router.get(
     "/profiles",
     response_model=ApiResponse[ProfileReadData],
@@ -295,8 +316,8 @@ async def get_public_profile(
         user_id,
         profile_id,
     )
- 
- 
+
+
 @api_router.put(
     "/profiles",
     response_model=ApiResponse[ProfileReadData],
@@ -325,14 +346,14 @@ async def put_profile(
     database: AsyncSession = Depends(get_db_session),
 ):
     """Accept JSON or multipart profile edits."""
- 
+
     return await profiles_controller.put_profile(
         request,
         database,
         user_id,
     )
- 
- 
+
+
 # --------------------------------------------------
 # FOUNDER PASSPORT
 # --------------------------------------------------
@@ -355,14 +376,14 @@ async def get_founder_passport(
     Retrieve Passport information, application details,
     linked projects and application timeline.
     """
- 
+
     return await passports_controller.get_founder_passport(
         request=request,
         database=database,
         user_id=user_id,
     )
- 
- 
+
+
 @api_router.post(
     "/founder-passport",
     response_model=ApiResponse[FounderPassportActionResult],
@@ -401,19 +422,19 @@ async def post_founder_passport(
 ):
     """
     Save a Founder Passport draft or submit an application.
- 
+
     Draft applications return HTTP 200.
     Submitted applications return HTTP 202.
     """
- 
+
     return await passports_controller.post_founder_passport(
         request=request,
         response=response,
         database=database,
         user_id=user_id,
     )
- 
- 
+
+
 # --------------------------------------------------
 # LEADERBOARD
 # --------------------------------------------------
@@ -424,7 +445,7 @@ async def post_founder_passport(
 # Restore Depends(get_current_user) when enabling real
 # authentication for the Leaderboard endpoint.
 # --------------------------------------------------
- 
+
 @api_router.get(
     "/leaderboard",
     operation_id="getLeaderboard",
@@ -463,7 +484,7 @@ async def get_leaderboard(
     ],
 ) -> LeaderboardResponse:
     """Return rankings and overview KPIs."""
- 
+
     return await leaderboard_controller.get_leaderboard(
         request,
         database,
@@ -514,11 +535,11 @@ async def achievement_detail(
         database,
         user_id=user_id,
     )
- 
+
 # --------------------------------------------------
 # FILTER OPTIONS
 # --------------------------------------------------
- 
+
 @api_router.get(
     "/filter",
     operation_id="getFilterOptions",
@@ -548,11 +569,238 @@ async def filter_options(
     database: AsyncSession = Depends(get_db_session),
 ) -> FilterResponse:
     """Return filter options using temporary mock authentication."""
- 
+
     return await get_filter_options(
         request=request,
         database=database,
     )
- 
- 
+
+@router.get(
+    "/suggestions",
+    response_model=SuggestionsResponse,
+    operation_id="getSuggestions",
+    tags=["Suggestions"],
+    summary="Get Chat suggestions",
+    responses={
+        400: {"model": ErrorResponse, "description": "Request validation failed"},
+        500: {"model": ErrorResponse, "description": "Internal server error"},
+    },
+)
+async def suggestions(
+    request: Request,
+    database: AsyncSession = Depends(get_db_session),
+) -> Response:
+    """Delegate the global suggestions endpoint to its controller."""
+    return await get_suggestions(request, database)
+
+
+@router.get(
+    "/chats",
+    response_model=ChatListResponse,
+    operation_id="getChats",
+    tags=["Chats"],
+    summary="Get Chats",
+    responses={
+        400: {
+            "model": ErrorResponse,
+            "description": "Request validation failed",
+        },
+        404: {
+            "model": ErrorResponse,
+            "description": "User not found or inactive",
+        },
+        500: {
+            "model": ErrorResponse,
+            "description": "Internal server error",
+        },
+    },
+)
+async def chats(
+    request: Request,
+    search: str | None = Query(default=None),
+    page: int = Query(default=1, ge=1),
+    limit: int = Query(default=10, ge=1),
+    sort_by: Literal["chat_name", "description", "created_at"] = Query(
+        default="created_at"
+    ),
+    sort_order: Literal["asc", "desc"] = Query(default="desc"),
+    database: AsyncSession = Depends(get_db_session),
+) -> Response:
+    """Delegate the paginated Chat list request to its controller."""
+    return await get_chats(
+        request=request,
+        database=database,
+        search=search,
+        page=page,
+        limit=limit,
+        sort_by=sort_by,
+        sort_order=sort_order,
+    )
+
+
+@router.post(
+    "/chats",
+    response_model=ChatDetailResponse,
+    operation_id="createOrUpdateChat",
+    tags=["Chats"],
+    summary="Create or update a Chat",
+    status_code=status.HTTP_201_CREATED,
+    responses={
+        200: {
+            "model": ChatDetailResponse,
+            "description": "Existing Chat updated successfully",
+        },
+        201: {
+            "model": ChatDetailResponse,
+            "description": "New Chat created successfully",
+        },
+        400: {
+            "model": ErrorResponse,
+            "description": "Invalid request",
+        },
+        404: {
+            "model": ErrorResponse,
+            "description": "Chat or user not found or inactive",
+        },
+        500: {
+            "model": ErrorResponse,
+            "description": "Internal server error",
+        },
+    },
+    openapi_extra={
+        "requestBody": {
+            "required": True,
+            "content": {
+                "application/json": {
+                    "schema": CHAT_WRITE_REQUEST_ADAPTER.json_schema(),
+                },
+            },
+        },
+    },
+)
+async def chat_write(
+    request: Request,
+    response: Response,
+    database: AsyncSession = Depends(get_db_session),
+) -> Response:
+    """Delegate Chat creation and update requests to the controller."""
+    return await create_or_update_chat(
+        request=request,
+        database=database,
+        response=response,
+    )
+
+
+@router.get(
+    "/chats/{chat_id}",
+    response_model=ChatDetailResponse,
+    operation_id="getChatById",
+    tags=["Chats"],
+    summary="Get a Chat by ID",
+    responses={
+        404: {
+            "model": ErrorResponse,
+            "description": "Chat or resource not found",
+        },
+        400: {
+            "model": ErrorResponse,
+            "description": "Request validation failed",
+        },
+        500: {
+            "model": ErrorResponse,
+            "description": "Internal server error",
+        },
+    },
+)
+async def chat_detail(
+    request: Request,
+    chat_id: uuid.UUID,
+    database: AsyncSession = Depends(get_db_session),
+) -> Response:
+    """Delegate the Chat detail request to its controller."""
+    return await get_chat_by_id(
+        request=request,
+        database=database,
+        chat_id=chat_id,
+    )
+
+
+@router.patch(
+    "/chats/{chat_id}",
+    response_model=ChatRenameResponse,
+    operation_id="renameChat",
+    tags=["Chats"],
+    summary="Rename a Chat",
+    responses={
+        400: {
+            "model": ErrorResponse,
+            "description": "Invalid request",
+        },
+        404: {
+            "model": ErrorResponse,
+            "description": "Chat or user not found or inactive",
+        },
+        500: {
+            "model": ErrorResponse,
+            "description": "Internal server error",
+        },
+    },
+    openapi_extra={
+        "requestBody": {
+            "required": True,
+            "content": {
+                "application/json": {
+                    "schema": ChatRenameRequest.model_json_schema(),
+                },
+            },
+        },
+    },
+)
+async def chat_rename(
+    request: Request,
+    chat_id: uuid.UUID,
+    database: AsyncSession = Depends(get_db_session),
+) -> Response:
+    """Delegate the Chat rename request to its controller."""
+    return await rename_chat(
+        request=request,
+        database=database,
+        chat_id=chat_id,
+    )
+
+
+@router.delete(
+    "/chats/{chat_id}",
+    response_model=ChatDeleteResponse,
+    operation_id="deleteChat",
+    tags=["Chats"],
+    summary="Soft-delete a Chat",
+    responses={
+        400: {
+            "model": ErrorResponse,
+            "description": "Invalid Chat UUID",
+        },
+        404: {
+            "model": ErrorResponse,
+            "description": "Chat or user not found or inactive",
+        },
+        500: {
+            "model": ErrorResponse,
+            "description": "Internal server error",
+        },
+    },
+)
+async def chat_delete(
+    request: Request,
+    chat_id: uuid.UUID,
+    database: AsyncSession = Depends(get_db_session),
+) -> Response:
+    """Delegate the Chat soft-delete request to its controller."""
+    return await delete_chat(
+        request=request,
+        database=database,
+        chat_id=chat_id,
+    )
+
+
 router.include_router(api_router)

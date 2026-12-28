@@ -4,23 +4,31 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from json import JSONDecodeError
 from typing import Any, TypeVar
-
+ 
 import httpx
 import jwt
 from fastapi import Request, status
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
-
+ 
 from config import get_settings
 from src.models.profile_model import User, UserRole
 from src.repository import auth_repository
-
-
+ 
+ 
 logger = logging.getLogger(__name__)
 RequestSchema = TypeVar("RequestSchema", bound=BaseModel)
 
 
+def get_or_create_request_id(request: Request) -> uuid.UUID:
+    """Return the request's UUID, creating and storing one when absent."""
+    request_id = getattr(request.state, "request_id", None)
+    if not isinstance(request_id, uuid.UUID):
+        request_id = uuid.uuid4()
+        request.state.request_id = request_id
+    return request_id
+ 
 async def read_json_body(
     request: Request,
 ) -> tuple[object | None, str | None]:
@@ -29,8 +37,8 @@ async def read_json_body(
         return await request.json(), None
     except (JSONDecodeError, UnicodeDecodeError):
         return None, "Request body must contain valid JSON"
-
-
+ 
+ 
 def validate_request_model(
     payload: object,
     schema: type[RequestSchema],
@@ -45,11 +53,11 @@ def validate_request_model(
             for error in errors
         )
         return None, details or "Request body is invalid"
-
-
+ 
+ 
 class SupabaseAuthError(Exception):
     """Represent an error returned by the Supabase authentication service."""
-
+ 
     def __init__(self, status_code: int, message: str) -> None:
         """Create an authentication error with its HTTP status and message."""
         try:
@@ -59,8 +67,8 @@ class SupabaseAuthError(Exception):
         except Exception:
             logger.exception("Failed to initialize Supabase authentication error")
             raise
-
-
+ 
+ 
 def _supabase_headers() -> dict[str, str]:
     """Build the headers required for Supabase authentication requests."""
     settings = get_settings()
@@ -69,8 +77,8 @@ def _supabase_headers() -> dict[str, str]:
         "Authorization": f"Bearer {settings.supabase_publishable_key}",
         "Content-Type": "application/json",
     }
-
-
+ 
+ 
 def _supabase_base_url() -> str:
     """Return the Supabase base URL without its optional REST API suffix."""
     base_url = str(get_settings().supabase_url).rstrip("/")
@@ -78,8 +86,8 @@ def _supabase_base_url() -> str:
     if base_url.endswith(rest_api_suffix):
         return base_url[: -len(rest_api_suffix)]
     return base_url
-
-
+ 
+ 
 async def supabase_request(
     method: str,
     path: str,
@@ -92,7 +100,7 @@ async def supabase_request(
         headers = _supabase_headers()
         if authorization:
             headers["Authorization"] = authorization
-
+ 
         async with httpx.AsyncClient(timeout=15.0) as client:
             try:
                 response = await client.request(
@@ -106,7 +114,7 @@ async def supabase_request(
                     503,
                     "Authentication service unavailable",
                 ) from exc
-
+ 
         if response.status_code >= 400:
             payload = response.json() if response.content else {}
             message = (
@@ -126,8 +134,8 @@ async def supabase_request(
     except Exception:
         logger.exception("Supabase authentication request failed")
         raise
-
-
+ 
+ 
 def derive_username(full_name: str) -> str:
     """Normalize a full name into a username candidate."""
     try:
@@ -136,8 +144,8 @@ def derive_username(full_name: str) -> str:
     except Exception:
         logger.exception("Failed to derive username")
         raise
-
-
+ 
+ 
 async def generate_unique_username(
     database: AsyncSession,
     full_name: str,
@@ -148,7 +156,7 @@ async def generate_unique_username(
         candidate = base_username
         if not await auth_repository.username_exists(database, candidate):
             return candidate
-
+ 
         for _ in range(10):
             suffix = uuid.uuid4().hex[:6]
             candidate = f"{base_username[:93]}.{suffix}"
@@ -158,14 +166,14 @@ async def generate_unique_username(
     except Exception:
         logger.exception("Failed to generate a unique username")
         raise
-
-
+ 
+ 
 def role_name(role: UserRole) -> str:
     """Return the serialized name of a user role."""
     value = getattr(role, "value", role)
     return str(value).lower()
-
-
+ 
+ 
 def profile(user: User) -> dict[str, str]:
     """Create the public profile fields returned to authenticated clients."""
     return {
@@ -174,8 +182,8 @@ def profile(user: User) -> dict[str, str]:
         "full_name": user.name,
         "role": role_name(user.role),
     }
-
-
+ 
+ 
 def session_tokens(user: User) -> dict[str, Any]:
     """Create app tokens and user details from the current database record."""
     settings = get_settings()
@@ -199,8 +207,8 @@ def session_tokens(user: User) -> dict[str, Any]:
         ),
         "user_details": profile(user),
     }
-
-
+ 
+ 
 def get_jwt(
     payload: dict[str, Any],
     expires_delta: timedelta,
@@ -209,7 +217,7 @@ def get_jwt(
     """Create a signed JWT with the requested lifetime and token type."""
     if expires_delta <= timedelta(0):
         raise ValueError("JWT lifetime must be positive")
-
+ 
     issued_at = datetime.now(timezone.utc)
     claims = {
         **payload,
@@ -223,8 +231,8 @@ def get_jwt(
         settings.jwt_secret_key,
         algorithm=settings.jwt_algorithm,
     )
-
-
+ 
+ 
 def verify_jwt(token: str) -> dict[str, Any]:
     """Decode an application JWT and validate its signature, expiry, and type."""
     try:
@@ -236,14 +244,34 @@ def verify_jwt(token: str) -> dict[str, Any]:
         )
         if claims.get("token_type") not in {"access", "refresh"}:
             raise ValueError("Invalid token type")
-        
+       
         return claims
    
     except Exception as exc:
         logger.exception("Failed to verify JWT")
         raise ValueError("Invalid or expired token") from exc
-
-
+ 
+ 
+def send_error_response(
+    status_code: int,
+    message: str,
+    error: str,
+    error_code: str,
+) -> JSONResponse:
+    """Create a consistent API error response."""
+    return JSONResponse(
+        status_code=status_code,
+        content={
+            "status": status_code,
+            "message": message,
+            "error": error,
+            "request_id": str(uuid.uuid4()),
+            "timestamp": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+            "error_code": error_code,
+        },
+    )
+ 
+ 
 def send_error_response(
     status_code: int,
     message: str,
@@ -263,28 +291,26 @@ def send_error_response(
         },
     )
 
-
-def send_error_response(
-    status_code: int,
-    message: str,
-    error: str,
-    error_code: str,
-) -> JSONResponse:
-    """Create a consistent API error response."""
-    return JSONResponse(
-        status_code=status_code,
-        content={
-            "status": status_code,
-            "message": message,
-            "error": error,
-            "request_id": str(uuid.uuid4()),
-            "timestamp": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
-            "error_code": error_code,
-        },
+def log_sanitized_exception(
+    logger: logging.Logger,
+    operation: str,
+    request_id: str | uuid.UUID,
+    exception: BaseException,
+) -> None:
+    """Log exception type context and its traceback without exposing it to clients."""
+    cause = exception.__cause__
+    logger.error(
+        "%s failed request_id=%s exception_type=%s cause_type=%s",
+        operation,
+        request_id,
+        type(exception).__name__,
+        type(cause).__name__ if cause is not None else "None",
+        exc_info=(type(exception), exception, exception.__traceback__),
     )
 
 
 def is_valid_uuid(value: str) -> bool:
+    """Return whether a string can be parsed as a UUID."""
     try:
         uuid.UUID(value)
         return True
@@ -295,8 +321,9 @@ def is_valid_uuid(value: str) -> bool:
 def send_response(
     status_code: int = status.HTTP_200_OK,
     status_message: str = "Success",
-    data=None,
-):
+    data: Any | None = None,
+) -> JSONResponse:
+    """Build the legacy status_code/status_message response envelope."""
     return JSONResponse(
         status_code=status_code,
         content={
@@ -305,8 +332,8 @@ def send_response(
             "data": data,
         },
     )
-
-
+ 
+ 
 def send_auth_response(
     status_code: int,
     message: str,
@@ -323,8 +350,8 @@ def send_auth_response(
     if error is not None:
         content["error"] = error
     return JSONResponse(status_code=status_code, content=content)
-
-
+ 
+ 
 def send_error_response(
     status_code: int,
     message: str,
@@ -343,3 +370,4 @@ def send_error_response(
             "error_code": error_code,
         },
     )
+ 
