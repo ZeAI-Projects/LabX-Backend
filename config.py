@@ -1,31 +1,32 @@
 
 from functools import lru_cache
 from typing import Literal
-import uuid
+from uuid import UUID
 
-from pydantic import Field, HttpUrl, model_validator
+from pydantic import EmailStr, Field, HttpUrl, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy import URL
 
 
 class Settings(BaseSettings):
-    # Application environment
-    app_env: str = "production"
-
-    # Development mock authentication
-    mock_auth_enabled: bool = False
-    mock_user_id: uuid.UUID | None = None
-
-    # Supabase configuration
+    app_env: Literal["development", "test", "production"] = "production"
+    auth_enabled: bool = True
+    dev_user_id: UUID | None = None
+    dev_user_email: EmailStr | None = None
     supabase_url: HttpUrl | None = None
     supabase_publishable_key: str = Field(default="", repr=False)
     supabase_service_role_key: str = Field(default="", repr=False)
     supabase_secret_key: str = Field(default="", repr=False)
-    database_url: str = Field(repr=False)
+    database_url: str = Field(default="", repr=False)
     jwt_secret_key: str = Field(min_length=32, repr=False)
     jwt_algorithm: Literal["HS256", "HS384", "HS512"] = "HS256"
     access_token_expire_minutes: int = Field(default=30, gt=0)
     refresh_token_expire_minutes: int = Field(default=60, gt=0)
     frontend_origins: str = ""
+    profile_media_bucket: str = "profile-media"
+    passport_evidence_bucket: str = "passport-evidence"
+    http_timeout_seconds: float = Field(default=15, gt=0)
+    filter_event_schema: Literal["er113", "legacy"] = "er113"
 
     @model_validator(mode="after")
     def validate_jwt_secret_key_length(self) -> "Settings":

@@ -5,7 +5,8 @@ from datetime import datetime, timezone
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.models.auth_model import User, UserRole
+from src.models.auth_model import UserRole
+from src.models.profile_model import User, UserRole as ProfileUserRole
 
 logger = logging.getLogger(__name__)
 
@@ -52,7 +53,7 @@ async def create_user(
             name=name,
             username=username,
             email=email,
-            role=role,
+            role=ProfileUserRole[role.name],
             is_verified=False,
             is_active=True,
         )

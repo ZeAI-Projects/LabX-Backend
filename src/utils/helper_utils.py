@@ -14,7 +14,7 @@ from pydantic import BaseModel, ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from config import get_settings
-from src.models.auth_model import User, UserRole
+from src.models.profile_model import User, UserRole
 from src.repository import auth_repository
 
 
@@ -163,7 +163,8 @@ async def generate_unique_username(
 
 def role_name(role: UserRole) -> str:
     """Return the serialized name of a user role."""
-    return role.value
+    value = getattr(role, "value", role)
+    return str(value).lower()
 
 
 def profile(user: User) -> dict[str, str]:
@@ -243,10 +244,48 @@ def verify_jwt(token: str) -> dict[str, Any]:
         logger.exception("Failed to verify JWT")
         raise ValueError("Invalid or expired token") from exc
 
-def normalize_uuid(value: str | None) -> str | None:
-    """Return a canonical UUID string, or None when the value is missing or invalid."""
-    if value is None:
-        return None
+
+def send_error_response(
+    status_code: int,
+    message: str,
+    error: str,
+    error_code: str,
+) -> JSONResponse:
+    """Create a consistent API error response."""
+    return JSONResponse(
+        status_code=status_code,
+        content={
+            "status": status_code,
+            "message": message,
+            "error": error,
+            "request_id": str(uuid.uuid4()),
+            "timestamp": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+            "error_code": error_code,
+        },
+    )
+
+
+def send_error_response(
+    status_code: int,
+    message: str,
+    error: str,
+    error_code: str,
+) -> JSONResponse:
+    """Create a consistent API error response."""
+    return JSONResponse(
+        status_code=status_code,
+        content={
+            "status": status_code,
+            "message": message,
+            "error": error,
+            "request_id": str(uuid.uuid4()),
+            "timestamp": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+            "error_code": error_code,
+        },
+    )
+
+
+def is_valid_uuid(value: str) -> bool:
     try:
         uuid.UUID(value)
         return True

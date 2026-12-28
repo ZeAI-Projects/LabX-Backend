@@ -1,1 +1,1 @@
-"""HTTP controllers for API features."""
+"""LabX controllers package."""

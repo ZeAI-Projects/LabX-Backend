@@ -1,4 +1,5 @@
 fastapi
+starlette>=0.47,<2
 uvicorn
 sqlalchemy[asyncio]
 asyncpg
@@ -8,3 +9,5 @@ python-dotenv
 httpx
 email-validator
 PyJWT
+python-multipart>=0.0.18,<1
+alembic>=1.13,<2
