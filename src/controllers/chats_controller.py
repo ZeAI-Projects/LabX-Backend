@@ -10,7 +10,6 @@ from fastapi.responses import JSONResponse
 from pydantic import TypeAdapter, ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from database import get_session_request_id, rollback_session
 from src.exceptions import (
     DatabaseConnectionError,
     InvalidChatConversationError,
@@ -23,6 +22,7 @@ from src.models.chat_schemas import (
 )
 from src.service import chats_service
 from src.utils.helper_utils import (
+    get_or_create_request_id,
     log_sanitized_exception,
     send_api_response,
     send_internal_error_response,
@@ -38,6 +38,7 @@ CHAT_WRITE_REQUEST_ADAPTER = TypeAdapter(ChatCreateOrUpdateRequest)
 # ============================================================
 
 async def get_chats(
+    request: Request,
     database: AsyncSession,
     search: str | None,
     page: int,
@@ -46,7 +47,7 @@ async def get_chats(
     sort_order: str,
 ) -> JSONResponse:
     """Return the paginated, filtered list of the mock user's active Chats."""
-    request_id = get_session_request_id(database)
+    request_id = get_or_create_request_id(request)
     try:
         chats = await chats_service.get_chats(
             database=database,
@@ -57,36 +58,18 @@ async def get_chats(
             sort_order=sort_order,
             user_id=MOCK_USER_ID,
         )
-        if not await rollback_session(
-            database,
-            operation="get_chats read cleanup",
-            request_id=request_id,
-        ):
-            return send_internal_error_response()
         return send_api_response(
             status_code=status.HTTP_200_OK,
             message="Chats retrieved successfully",
             data=jsonable_encoder(chats),
         )
-    except InvalidUserSelectionError as exc:
-        await rollback_session(
-            database,
-            operation="get_chats invalid user cleanup",
-            request_id=request_id,
-            original_exception=exc,
-        )
+    except InvalidUserSelectionError:
         return send_api_response(
             status_code=status.HTTP_404_NOT_FOUND,
             message="Not Found",
             error="The requested user was not found or is inactive.",
         )
     except Exception as exc:
-        await rollback_session(
-            database,
-            operation="get_chats error cleanup",
-            request_id=request_id,
-            original_exception=exc,
-        )
         log_sanitized_exception(logger, "get_chats", request_id, exc)
         return send_internal_error_response()
 
@@ -96,27 +79,18 @@ async def get_chats(
 # ============================================================
 
 async def get_chat_by_id(
+    request: Request,
     database: AsyncSession,
     chat_id: uuid.UUID,
 ) -> JSONResponse:
     """Handle a Chat detail request and map expected failures to API responses."""
-    request_id = get_session_request_id(database)
+    request_id = get_or_create_request_id(request)
     try:
         chat = await chats_service.get_chat_by_id(
             database=database,
             chat_id=chat_id,
             user_id=MOCK_USER_ID,
         )
-        if not await rollback_session(
-            database,
-            operation="get_chat_by_id read cleanup",
-            request_id=request_id,
-        ):
-            return send_api_response(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                message="Internal Server Error",
-                error="A database failure prevented the request from being completed.",
-            )
         if chat is None:
             return send_api_response(
                 status_code=status.HTTP_404_NOT_FOUND,
@@ -128,25 +102,13 @@ async def get_chat_by_id(
             message="Chat retrieved successfully",
             data={"chats": jsonable_encoder(chat)},
         )
-    except InvalidUserSelectionError as exc:
-        await rollback_session(
-            database,
-            operation="get_chat_by_id invalid user cleanup",
-            request_id=request_id,
-            original_exception=exc,
-        )
+    except InvalidUserSelectionError:
         return send_api_response(
             status_code=status.HTTP_404_NOT_FOUND,
             message="Not Found",
             error="The requested user was not found or is inactive.",
         )
     except DatabaseConnectionError as exc:
-        await rollback_session(
-            database,
-            operation="get_chat_by_id database error cleanup",
-            request_id=request_id,
-            original_exception=exc,
-        )
         log_sanitized_exception(
             logger, "get_chat_by_id database failure", request_id, exc
         )
@@ -156,12 +118,6 @@ async def get_chat_by_id(
             error="A database failure prevented the request from being completed.",
         )
     except InvalidChatConversationError as exc:
-        await rollback_session(
-            database,
-            operation="get_chat_by_id invalid data cleanup",
-            request_id=request_id,
-            original_exception=exc,
-        )
         log_sanitized_exception(
             logger, "get_chat_by_id invalid persisted data", request_id, exc
         )
@@ -171,12 +127,6 @@ async def get_chat_by_id(
             error="The Chat conversation data is malformed.",
         )
     except Exception as exc:
-        await rollback_session(
-            database,
-            operation="get_chat_by_id error cleanup",
-            request_id=request_id,
-            original_exception=exc,
-        )
         log_sanitized_exception(logger, "get_chat_by_id", request_id, exc)
         return send_internal_error_response()
 
@@ -204,7 +154,7 @@ async def create_or_update_chat(
     response: Response,
 ) -> ChatDetailResponse | JSONResponse:
     """Handle Chat creation and conversation update requests."""
-    request_id = get_session_request_id(database)
+    request_id = get_or_create_request_id(request)
     try:
         try:
             request_payload = await request.json()
@@ -316,7 +266,7 @@ async def rename_chat(
     chat_id: uuid.UUID,
 ) -> JSONResponse:
     """Handle a Chat rename request."""
-    request_id = get_session_request_id(database)
+    request_id = get_or_create_request_id(request)
     try:
         try:
             request_payload = await request.json()
@@ -375,11 +325,12 @@ async def rename_chat(
 # ============================================================
 
 async def delete_chat(
+    request: Request,
     database: AsyncSession,
     chat_id: uuid.UUID,
 ) -> JSONResponse:
     """Handle a Chat soft-delete request."""
-    request_id = get_session_request_id(database)
+    request_id = get_or_create_request_id(request)
     try:
         deleted_chat_id = await chats_service.delete_chat(
             database=database,
@@ -415,28 +366,16 @@ async def delete_chat(
 # API FOR FETCHING CHAT SUGGESTIONS
 # ============================================================
 
-async def get_suggestions(database: AsyncSession) -> JSONResponse:
+async def get_suggestions(request: Request, database: AsyncSession) -> JSONResponse:
     """Return up to four active global Chat suggestions."""
-    request_id = get_session_request_id(database)
+    request_id = get_or_create_request_id(request)
     try:
         suggestions = await chats_service.get_suggestions(database)
-        if not await rollback_session(
-            database,
-            operation="get_suggestions read cleanup",
-            request_id=request_id,
-        ):
-            return send_internal_error_response()
         return send_api_response(
             status_code=status.HTTP_200_OK,
             message="Suggestions retrieved successfully",
             data={"suggestions": jsonable_encoder(suggestions)},
         )
     except Exception as exc:
-        await rollback_session(
-            database,
-            operation="get_suggestions error cleanup",
-            request_id=request_id,
-            original_exception=exc,
-        )
         log_sanitized_exception(logger, "get_suggestions", request_id, exc)
         return send_internal_error_response()

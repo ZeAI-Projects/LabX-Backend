@@ -124,10 +124,11 @@ async def achievements(database: AsyncSession = Depends(get_db_session)):
     },
 )
 async def suggestions(
+    request: Request,
     database: AsyncSession = Depends(get_db_session),
 ) -> Response:
     """Delegate the global suggestions endpoint to its controller."""
-    return await get_suggestions(database)
+    return await get_suggestions(request, database)
 
 
 @router.get(
@@ -152,6 +153,7 @@ async def suggestions(
     },
 )
 async def chats(
+    request: Request,
     search: str | None = Query(default=None),
     page: int = Query(default=1, ge=1),
     limit: int = Query(default=10, ge=1),
@@ -163,6 +165,7 @@ async def chats(
 ) -> Response:
     """Delegate the paginated Chat list request to its controller."""
     return await get_chats(
+        request=request,
         database=database,
         search=search,
         page=page,
@@ -247,11 +250,13 @@ async def chat_write(
     },
 )
 async def chat_detail(
+    request: Request,
     chat_id: uuid.UUID,
     database: AsyncSession = Depends(get_db_session),
 ) -> Response:
     """Delegate the Chat detail request to its controller."""
     return await get_chat_by_id(
+        request=request,
         database=database,
         chat_id=chat_id,
     )
@@ -323,11 +328,13 @@ async def chat_rename(
     },
 )
 async def chat_delete(
+    request: Request,
     chat_id: uuid.UUID,
     database: AsyncSession = Depends(get_db_session),
 ) -> Response:
     """Delegate the Chat soft-delete request to its controller."""
     return await delete_chat(
+        request=request,
         database=database,
         chat_id=chat_id,
     )

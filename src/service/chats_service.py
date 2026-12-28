@@ -1,15 +1,22 @@
+import re
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any, Literal
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from database import transactional_session
 from src.exceptions import InvalidUserSelectionError
 from src.models.chat_schemas import (
     ChatConversationInputMessage,
     ExistingChatRequest,
 )
 from src.repository import chats_repository
+from src.service import mock_chat_metadata_service, mock_qa_service
+
+
+NO_MATCH_CHAT_RESPONSE = (
+    "I don't have a matching answer in the demo knowledge base yet. "
+    "Please try asking about another supported topic."
+)
 
 
 # ============================================================
@@ -105,6 +112,77 @@ class ChatNotFoundError(Exception):
 
 class RoadmapNotFoundError(Exception):
     """Raised when the requested Roadmap is unavailable to the active user."""
+
+
+_MOCK_ASSISTANT_RESPONSES = (
+    (
+        ("cac", "customer acquisition cost"),
+        "CAC (Customer Acquisition Cost) is the average cost of acquiring one "
+        "new customer, calculated by dividing acquisition spend by the number "
+        "of new customers.",
+    ),
+    (
+        ("poc", "proof of concept"),
+        "A PoC (Proof of Concept) is a small, early test that checks whether "
+        "an idea or technology is feasible before investing in a full product.",
+    ),
+    (
+        ("python",),
+        "Python is a readable, general-purpose programming language commonly "
+        "used for automation, web services, and data analysis.",
+    ),
+    (
+        ("sql", "structured query language"),
+        "SQL is used to query and manage relational databases. SELECT reads "
+        "records, while INSERT, UPDATE, and DELETE modify them.",
+    ),
+    (
+        ("product roadmap", "roadmap"),
+        "A product roadmap communicates a product's direction and priorities "
+        "over time, connecting customer needs to measurable outcomes.",
+    ),
+    (
+        ("freemium",),
+        "A freemium model offers a useful free tier and charges for premium "
+        "features, capacity, or support; conversion and retention help show "
+        "whether it is sustainable.",
+    ),
+    (
+        (
+            "business idea validation",
+            "validate a business idea",
+            "validate my business idea",
+            "validate your idea",
+            "idea validation",
+        ),
+        "Validate a business idea by interviewing target customers, testing "
+        "demand with a small experiment, and checking willingness to pay "
+        "before building at scale.",
+    ),
+    (
+        ("market research",),
+        "Market research helps you understand target customers, competitors, "
+        "market size, and demand so product and pricing decisions rely on "
+        "evidence.",
+    ),
+)
+_MOCK_ASSISTANT_FALLBACK = (
+    "Zenith is currently operating in demo mode. I can provide predefined "
+    "responses for supported topics while AI integration is unavailable."
+)
+
+
+def generate_mock_assistant_response(prompt: str) -> str:
+    """Return a temporary keyword-matched response for a user prompt."""
+    for keywords, response in _MOCK_ASSISTANT_RESPONSES:
+        for keyword in keywords:
+            if re.search(
+                rf"(?<!\w){re.escape(keyword)}(?!\w)",
+                prompt,
+                flags=re.IGNORECASE,
+            ):
+                return response
+    return _MOCK_ASSISTANT_FALLBACK
 
 
 def _ordered_messages(
@@ -216,6 +294,110 @@ def _last_message_timestamp(
     return datetime.fromisoformat(conversation[-1]["timestamp"])
 
 
+def _append_mock_assistant_response(
+    conversation: list[dict[str, Any]],
+) -> None:
+    """Append one mock response for the latest unanswered user message."""
+    latest_user = next(
+        (
+            message
+            for message in sorted(
+                conversation,
+                key=lambda item: item["order"],
+                reverse=True,
+            )
+            if message["role"] == "user"
+        ),
+        None,
+    )
+    if latest_user is None:
+        return
+
+    latest_user_order = latest_user["order"]
+    if any(
+        message["role"] == "assistant" and message["order"] > latest_user_order
+        for message in conversation
+    ):
+        return
+
+    existing_ids = {message["chat_conversation_uuid"] for message in conversation}
+    message_id = uuid.uuid4()
+    while str(message_id) in existing_ids:
+        message_id = uuid.uuid4()
+
+    conversation.append(
+        {
+            "chat_conversation_uuid": str(message_id),
+            "order": max(message["order"] for message in conversation) + 1,
+            "role": "assistant",
+            "content": generate_mock_assistant_response(latest_user["content"]),
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+        }
+    )
+
+
+def _append_new_chat_assistant_response(
+    conversation: list[dict[str, Any]],
+    answer: str,
+) -> None:
+    """Append a retrieved or no-match response to a new Chat conversation."""
+    existing_ids = {message["chat_conversation_uuid"] for message in conversation}
+    message_id = uuid.uuid4()
+    while str(message_id) in existing_ids:
+        message_id = uuid.uuid4()
+
+    conversation.append(
+        {
+            "chat_conversation_uuid": str(message_id),
+            "order": max(message["order"] for message in conversation) + 1,
+            "role": "assistant",
+            "content": answer,
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+        }
+    )
+
+
+async def _answer_new_chat_messages(
+    database: AsyncSession,
+    conversation: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Insert one retrieved response after each user message not already answered."""
+    answered_user_ids = {
+        previous["chat_conversation_uuid"]
+        for previous, current in zip(conversation, conversation[1:])
+        if previous["role"] == "user" and current["role"] == "assistant"
+    }
+    ordered_conversation: list[dict[str, Any]] = []
+
+    for message in conversation:
+        ordered_message = {**message, "order": len(ordered_conversation) + 1}
+        ordered_conversation.append(ordered_message)
+        if (
+            ordered_message["role"] != "user"
+            or ordered_message["chat_conversation_uuid"] in answered_user_ids
+        ):
+            continue
+
+        retrieval_result = await mock_qa_service.retrieve_mock_answer(
+            database=database,
+            question=ordered_message["content"],
+            conversation_context=ordered_conversation[:-1],
+        )
+        retrieved_answer = (
+            retrieval_result["answer"]
+            if retrieval_result["matched"]
+            else None
+        )
+        answer = (
+            retrieved_answer
+            if isinstance(retrieved_answer, str) and retrieved_answer.strip()
+            else NO_MATCH_CHAT_RESPONSE
+        )
+        _append_new_chat_assistant_response(ordered_conversation, answer)
+
+    return ordered_conversation
+
+
 async def create_or_update_chat(
     database: AsyncSession,
     *,
@@ -229,7 +411,7 @@ async def create_or_update_chat(
     user_id: uuid.UUID,
 ) -> tuple[dict[str, Any], bool]:
     """Create a new Chat or replace an existing Chat conversation."""
-    async with transactional_session(database, operation="create_or_update_chat"):
+    async with database.begin():
         user_id = await validate_requested_user_id(
             database=database,
             user_id=user_id,
@@ -252,6 +434,7 @@ async def create_or_update_chat(
                 chat_conversation,
                 existing_chat["context"],
             )
+            _append_mock_assistant_response(conversation)
             if update_roadmap and roadmap_uuid is not None:
                 await _validate_owned_active_roadmap(
                     database=database,
@@ -271,29 +454,34 @@ async def create_or_update_chat(
             return {**chat, "chat_conversation": conversation}, False
 
         if chat_type == "new_chat":
-            if chat_name is None:
-                first_user_message = next(
-                    (
-                        message
-                        for message in _ordered_messages(chat_conversation)
-                        if message.role == "user"
-                    ),
-                    None,
+            first_user_message = next(
+                (
+                    message
+                    for message in _ordered_messages(chat_conversation)
+                    if message.role == "user"
+                ),
+                None,
+            )
+            if first_user_message is None:
+                raise ChatWriteValidationError(
+                    "A new Chat must include an initial user message."
                 )
-                if first_user_message is None:
-                    raise ChatWriteValidationError(
-                        "chat_name is required when the conversation has no "
-                        "user message."
-                    )
-                resolved_chat_name = first_user_message.chat_message
-            else:
-                resolved_chat_name = chat_name
+
+            resolved_chat_name = mock_chat_metadata_service.generate_mock_chat_name(
+                first_user_message.chat_message
+            )
+            resolved_description = (
+                mock_chat_metadata_service.generate_mock_chat_description(
+                    first_user_message.chat_message
+                )
+            )
         elif chat_type == "suggested_chat":
             if chat_name is None:
                 raise ChatWriteValidationError(
                     "chat_name is required for a suggested Chat."
                 )
             resolved_chat_name = chat_name
+            resolved_description = description
         else:
             raise ChatWriteValidationError("Unsupported chat_type.")
 
@@ -312,12 +500,19 @@ async def create_or_update_chat(
                 "Messages in a new Chat must not include chat_conversation_uuid."
             )
         conversation = _new_conversation(chat_conversation)
+        if chat_type == "new_chat":
+            conversation = await _answer_new_chat_messages(
+                database,
+                conversation,
+            )
+        else:
+            _append_mock_assistant_response(conversation)
         chat = await chats_repository.insert_chat(
             database=database,
             chat_id=uuid.uuid4(),
             user_id=user_id,
             chat_name=resolved_chat_name,
-            description=description,
+            description=resolved_description,
             roadmap_uuid=roadmap_uuid,
             context=conversation,
             last_message_at=_last_message_timestamp(conversation),
@@ -351,7 +546,7 @@ async def rename_chat(
     chat_name: str,
 ) -> dict[str, Any] | None:
     """Rename an active Chat owned by the supplied active user."""
-    async with transactional_session(database, operation="rename_chat"):
+    async with database.begin():
         user_id = await validate_requested_user_id(
             database=database,
             user_id=user_id,
@@ -376,7 +571,7 @@ async def delete_chat(
     user_id: uuid.UUID,
 ) -> uuid.UUID | None:
     """Soft-delete an active Chat owned by the supplied active user."""
-    async with transactional_session(database, operation="delete_chat"):
+    async with database.begin():
         user_id = await validate_requested_user_id(
             database=database,
             user_id=user_id,

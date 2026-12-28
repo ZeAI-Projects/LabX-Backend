@@ -40,8 +40,10 @@ DATABASE_URL=<async PostgreSQL connection URL>
 FRONTEND_ORIGINS=<optional comma-separated origins>
 ```
 
-`DATABASE_URL` is used by the async SQLAlchemy engine. The configured server key
-is not returned to API clients.
+`DATABASE_URL` is used by the async SQLAlchemy engine. A plain
+`postgresql://` URL is routed through the declared `asyncpg` driver; URLs with
+an explicit driver are preserved. The configured server key is not returned
+to API clients.
 
 Chat operations temporarily use the mock user ID in the controller while
 authentication is being integrated. Callers do not provide a user ID. The
