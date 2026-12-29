@@ -5,7 +5,12 @@ from uuid import UUID
 
 from sqlalchemy import case, cast, func, select, String
 from sqlalchemy.ext.asyncio import AsyncSession
-from src.models.profile_model import Achievement, UserAchievement
+
+from src.models.profile_model import (
+    Achievement,
+    UserAchievement,
+    ProgressStatus,
+)
 from src.models.roadmap_model import (
     Level,
     LevelProgress,
@@ -15,8 +20,12 @@ from src.models.roadmap_model import (
 )
 
 
-async def project_progress(database: AsyncSession, roadmap_ids: list[UUID]) -> dict[UUID, dict]:
+async def project_progress(
+    database: AsyncSession,
+    roadmap_ids: list[UUID],
+) -> dict[UUID, dict]:
     """Batch progress queries for visible projects, avoiding per-project SQL."""
+
     if not roadmap_ids:
         return {}
 
@@ -46,11 +55,17 @@ async def project_progress(database: AsyncSession, roadmap_ids: list[UUID]) -> d
                 .join(
                     RoadmapDetail,
                     (RoadmapDetail.roadmap_id == MissionSubmission.roadmap_id)
-                    & (RoadmapDetail.mission_id == MissionSubmission.mission_id),
+                    & (
+                        RoadmapDetail.mission_id
+                        == MissionSubmission.mission_id
+                    ),
                 )
                 .where(
                     MissionSubmission.roadmap_id.in_(roadmap_ids),
-                    cast(MissionSubmission.ai_assessment_status, String) == "APPROVED",
+                    cast(
+                        MissionSubmission.ai_assessment_status,
+                        String,
+                    ) == "APPROVED",
                     MissionSubmission.is_active.is_(True),
                     RoadmapDetail.is_active.is_(True),
                 )
@@ -60,7 +75,11 @@ async def project_progress(database: AsyncSession, roadmap_ids: list[UUID]) -> d
     )
 
     levels = await database.execute(
-        select(LevelProgress.roadmap_id, Stage.stage_name, Level.level_order)
+        select(
+            LevelProgress.roadmap_id,
+            Stage.stage_name,
+            Level.level_order,
+        )
         .join(Level, Level.id == LevelProgress.level_id)
         .join(Stage, Stage.id == Level.stage_id)
         .where(
@@ -68,16 +87,29 @@ async def project_progress(database: AsyncSession, roadmap_ids: list[UUID]) -> d
             LevelProgress.is_active.is_(True),
             Level.is_active.is_(True),
             Stage.is_active.is_(True),
-            LevelProgress.progress_status.in_(["IN_PROGRESS", "COMPLETED"]),
+            LevelProgress.progress_status.in_(
+                [
+                    ProgressStatus.IN_PROGRESS,
+                    ProgressStatus.COMPLETED,
+                ]
+            ),
         )
         .order_by(
-            case((LevelProgress.progress_status == "IN_PROGRESS", 0), else_=1),
+            case(
+                (
+                    LevelProgress.progress_status
+                    == ProgressStatus.IN_PROGRESS,
+                    0,
+                ),
+                else_=1,
+            ),
             Stage.stage_order.desc(),
             Level.level_order.desc(),
         )
     )
 
     current = {}
+
     for roadmap_id, stage, level in levels:
         current.setdefault(roadmap_id, (stage, level))
 
@@ -96,17 +128,24 @@ async def project_progress(database: AsyncSession, roadmap_ids: list[UUID]) -> d
     }
 
 
-async def get_achievements(database: AsyncSession, user_id: UUID) -> list:
+async def get_achievements(
+    database: AsyncSession,
+    user_id: UUID,
+) -> list:
     """Fetch badge details and awards in a single join."""
+
     result = await database.execute(
         select(Achievement, UserAchievement.awarded_at)
-        .join(UserAchievement, UserAchievement.achievement_id == Achievement.id)
+        .join(
+            UserAchievement,
+            UserAchievement.achievement_id == Achievement.id,
+        )
         .where(
             UserAchievement.user_id == user_id,
             UserAchievement.is_active.is_(True),
             Achievement.is_active.is_(True),
         )
-        .order_by(UserAchievement.awarded_at.desc()),
+        .order_by(UserAchievement.awarded_at.desc())
     )
 
     return [
@@ -115,14 +154,21 @@ async def get_achievements(database: AsyncSession, user_id: UUID) -> list:
     ]
 
 
-async def completed_missions(database: AsyncSession, user_id: UUID) -> int:
+async def completed_missions(
+    database: AsyncSession,
+    user_id: UUID,
+) -> int:
     """Count approved mission submissions without loading roadmap structures."""
+
     return (
         await database.scalar(
             select(func.count(MissionSubmission.id)).where(
                 MissionSubmission.user_id == user_id,
                 MissionSubmission.is_active.is_(True),
-                cast(MissionSubmission.ai_assessment_status, String) == "APPROVED",
+                cast(
+                    MissionSubmission.ai_assessment_status,
+                    String,
+                ) == "APPROVED",
             )
         )
         or 0

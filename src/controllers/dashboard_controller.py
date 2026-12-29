@@ -1,7 +1,10 @@
 
+"""Thin Dashboard HTTP handlers."""
+
 import logging
 import uuid
 from typing import Any
+from uuid import UUID
 
 from fastapi import Request, status as http_status
 from fastapi.encoders import jsonable_encoder
@@ -18,17 +21,22 @@ from src.models.dashboard_schemas import (
     DashboardDashboardData,
     DashboardRequest,
 )
-from src.services import dashboard_service
-from src.utils.helper_utils import send_api_error_response, utc_timestamp
+from src.service import dashboard_service
+from src.utils.helper_utils import (
+    send_api_error_response,
+    utc_timestamp,
+)
 
 
 logger = logging.getLogger(__name__)
 
-MOCK_USER_ID = uuid.UUID("31b3e1f7-b781-49d9-9139-8bc18d336eaa")
 
-
-def _success_response(status_code: int, data: object) -> JSONResponse:
+def _success_response(
+    status_code: int,
+    data: object,
+) -> JSONResponse:
     """Build the Dashboard API success response."""
+
     return JSONResponse(
         status_code=status_code,
         content={
@@ -47,6 +55,7 @@ def _error_response(
     error: str,
 ) -> JSONResponse:
     """Build the standardized Dashboard API error response."""
+
     return send_api_error_response(
         status_code=status_code,
         message=message,
@@ -57,18 +66,24 @@ def _error_response(
 async def get_dashboard(
     request: Request,
     database: AsyncSession,
+    user_id: UUID,
 ) -> JSONResponse:
-    """Validate Dashboard inputs and return the Dashboard response."""
+    """
+    Retrieve the authenticated founder's Dashboard.
+
+    The authenticated user UUID is received from the route.
+    JWT verification is handled by the authentication dependency.
+    """
 
     try:
-        # Extract query parameters from the request.
+        # 1. Validate Dashboard query parameters.
         query_params = dict(request.query_params)
 
-        # Validate the extracted request payload.
         try:
             validated_request = DashboardRequest.model_validate(
                 query_params
             )
+
         except ValidationError as exc:
             return _error_response(
                 http_status.HTTP_400_BAD_REQUEST,
@@ -76,15 +91,16 @@ async def get_dashboard(
                 str(exc.errors()),
             )
 
-        # Retrieve Dashboard data using the configured mock user.
+        # 2. Retrieve Dashboard data for the authenticated founder.
         dashboard: dict[str, Any] | None = (
             await dashboard_service.get_dashboard(
-                database,
-                MOCK_USER_ID,
-                validated_request.roadmap_uuid,
+                database=database,
+                user_id=user_id,
+                roadmap_uuid=validated_request.roadmap_uuid,
             )
         )
 
+        # 3. Handle missing Dashboard data.
         if dashboard is None:
             return _error_response(
                 http_status.HTTP_404_NOT_FOUND,
@@ -92,15 +108,16 @@ async def get_dashboard(
                 (
                     "No dashboard data was found for the supplied roadmap_uuid"
                     if validated_request.roadmap_uuid is not None
-                    else "No dashboard data was found for the configured user"
+                    else "No dashboard data was found for the authenticated user"
                 ),
             )
 
-        # Validate the Dashboard response.
+        # 4. Validate Dashboard response.
         validated_data = DashboardDashboardData.model_validate(
             dashboard
         )
 
+        # 5. Return successful response.
         return _success_response(
             http_status.HTTP_200_OK,
             validated_data,
@@ -108,9 +125,10 @@ async def get_dashboard(
 
     except DashboardForbiddenError:
         logger.warning(
-            "Dashboard access denied for configured user %s",
-            MOCK_USER_ID,
+            "Dashboard access denied for user %s",
+            user_id,
         )
+
         return _error_response(
             http_status.HTTP_403_FORBIDDEN,
             "Forbidden",
@@ -119,8 +137,10 @@ async def get_dashboard(
 
     except DashboardConnectivityError:
         logger.exception(
-            "Dashboard database endpoint is unreachable"
+            "Dashboard database endpoint is unreachable for user %s",
+            user_id,
         )
+
         return _error_response(
             http_status.HTTP_503_SERVICE_UNAVAILABLE,
             "Service Unavailable",
@@ -129,8 +149,10 @@ async def get_dashboard(
 
     except DashboardRepositoryError:
         logger.exception(
-            "Dashboard repository operation failed"
+            "Dashboard repository operation failed for user %s",
+            user_id,
         )
+
         return _error_response(
             http_status.HTTP_500_INTERNAL_SERVER_ERROR,
             "Internal Server Error",
@@ -139,8 +161,10 @@ async def get_dashboard(
 
     except Exception:
         logger.exception(
-            "Unexpected error while retrieving Dashboard"
+            "Unexpected error while retrieving Dashboard for user %s",
+            user_id,
         )
+
         return _error_response(
             http_status.HTTP_500_INTERNAL_SERVER_ERROR,
             "Internal Server Error",

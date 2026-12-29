@@ -1,15 +1,18 @@
 
+"""Thin Daily Quest HTTP handlers."""
+
 import logging
 import uuid
 from datetime import datetime, timezone
 from typing import Any
+from uuid import UUID
 
-from fastapi import status as http_status
+from fastapi import Request, status as http_status
 from fastapi.encoders import jsonable_encoder
 from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.services import daily_quest_service
+from src.service import daily_quest_service
 from src.exceptions import (
     DailyQuestRepositoryError,
     DailyQuestValidationError,
@@ -24,10 +27,6 @@ from src.utils.helper_utils import send_api_error_response
 
 logger = logging.getLogger(__name__)
 
-MOCK_USER_ID = uuid.UUID(
-    "31b3e1f7-b781-49d9-9139-8bc18d336eaa"
-)
-
 
 def _timestamp() -> str:
     """Return the UTC response timestamp used by the Swagger contract."""
@@ -40,6 +39,7 @@ def _success_response(
     message: str,
 ) -> JSONResponse:
     """Build the Daily Quest API success response."""
+
     return JSONResponse(
         status_code=status_code,
         content={
@@ -57,7 +57,8 @@ def _error_response(
     message: str,
     error: str,
 ) -> JSONResponse:
-    """Build the Daily Quest API error response."""
+    """Build the standardized Daily Quest API error response."""
+
     return send_api_error_response(
         status_code=status_code,
         message=message,
@@ -67,13 +68,22 @@ def _error_response(
 
 async def get_daily_quests(
     database: AsyncSession,
+    user_id: UUID,
 ) -> JSONResponse:
-    """Handle the Daily Quest list HTTP request."""
+    """
+    Retrieve the active Daily Quest catalogue
+    for an authenticated founder.
+    """
+
     try:
+        # 1. Retrieve active Daily Quests.
         quests: list[dict[str, Any]] = (
-            await daily_quest_service.list_daily_quests(database)
+            await daily_quest_service.list_daily_quests(
+                database=database,
+            )
         )
 
+        # 2. Validate the response.
         response = DailyQuestListResponse(
             status=http_status.HTTP_200_OK,
             message="Daily quests retrieved",
@@ -82,6 +92,7 @@ async def get_daily_quests(
             timestamp=_timestamp(),
         )
 
+        # 3. Return successful response.
         return _success_response(
             http_status.HTTP_200_OK,
             response.data,
@@ -90,8 +101,10 @@ async def get_daily_quests(
 
     except DailyQuestRepositoryError:
         logger.exception(
-            "Daily Quest repository error while retrieving quests"
+            "Daily Quest repository error for user %s",
+            user_id,
         )
+
         return _error_response(
             http_status.HTTP_500_INTERNAL_SERVER_ERROR,
             "Internal Server Error",
@@ -100,8 +113,10 @@ async def get_daily_quests(
 
     except Exception:
         logger.exception(
-            "Unexpected error while retrieving Daily Quests"
+            "Unexpected error while retrieving Daily Quests for user %s",
+            user_id,
         )
+
         return _error_response(
             http_status.HTTP_500_INTERNAL_SERVER_ERROR,
             "Internal Server Error",
@@ -111,17 +126,24 @@ async def get_daily_quests(
 
 async def submit_daily_quest(
     database: AsyncSession,
+    user_id: UUID,
     request: DailyQuestCompletionRequest,
 ) -> JSONResponse:
-    """Handle the Daily Quest submission HTTP request."""
+    """
+    Submit an authenticated founder's Daily Quest response.
+    """
+
     try:
+        # 1. Submit the quest response for the authenticated founder.
         await daily_quest_service.submit_daily_quest(
             database=database,
-            user_id=MOCK_USER_ID,
+            user_id=user_id,
             quest_uuid=request.quest_uuid,
             quest_description=request.quest_description,
+            
         )
 
+        # 2. Validate the response.
         response = DailyQuestCompletionResponse(
             status=http_status.HTTP_200_OK,
             message="Quest response accepted.",
@@ -130,6 +152,7 @@ async def submit_daily_quest(
             timestamp=_timestamp(),
         )
 
+        # 3. Return successful response.
         return _success_response(
             http_status.HTTP_200_OK,
             response.data,
@@ -138,9 +161,12 @@ async def submit_daily_quest(
 
     except DailyQuestValidationError as exc:
         logger.warning(
-            "Daily Quest validation failed: %s",
+            "Daily Quest validation failed for user %s: %s",
+            user_id,
             str(exc),
+            
         )
+
         return _error_response(
             http_status.HTTP_400_BAD_REQUEST,
             "Bad Request",
@@ -149,8 +175,10 @@ async def submit_daily_quest(
 
     except DailyQuestRepositoryError:
         logger.exception(
-            "Daily Quest repository error while submitting response"
+            "Daily Quest repository error for user %s",
+            user_id,
         )
+
         return _error_response(
             http_status.HTTP_500_INTERNAL_SERVER_ERROR,
             "Internal Server Error",
@@ -159,8 +187,10 @@ async def submit_daily_quest(
 
     except Exception:
         logger.exception(
-            "Unexpected error while submitting Daily Quest response"
+            "Unexpected error while submitting Daily Quest for user %s",
+            user_id,
         )
+
         return _error_response(
             http_status.HTTP_500_INTERNAL_SERVER_ERROR,
             "Internal Server Error",

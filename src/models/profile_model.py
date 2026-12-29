@@ -16,7 +16,7 @@ from src.models.roadmap_model import Roadmap
 from src.models.roadmap_detail_model import RoadmapDetail
 from src.models.mission_model import Mission
 from src.models.founder_assessment_model import FounderAssessment
-
+from src.models.enums import ProgressStatus, RegistrationStatus
 __all__ = [
     "User", "Domain", "Stage", "Level", "Roadmap", "Mission",
     "RoadmapDetail", "LevelProgress", "MissionSubmission",

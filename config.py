@@ -1,4 +1,3 @@
-
 from functools import lru_cache
 from typing import Literal
 from uuid import UUID
@@ -47,11 +46,7 @@ class Settings(BaseSettings):
         """Return the server-side key used by the Storage service."""
         return self.supabase_secret_key or self.supabase_service_role_key
 
-    model_config = SettingsConfigDict(
-        env_file=".env",
-        extra="ignore",
-        case_sensitive=False,
-    )
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
 
 @lru_cache

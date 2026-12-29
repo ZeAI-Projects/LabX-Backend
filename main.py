@@ -5,7 +5,6 @@ from fastapi import FastAPI, Request, status
 from fastapi.openapi.utils import get_openapi
 from fastapi.responses import JSONResponse
 import uvicorn
-from fastapi import FastAPI, Request, status
 
 from config import get_settings
 from src.routes.routes import router
@@ -88,9 +87,4 @@ app.openapi = custom_openapi
 
 
 if __name__ == "__main__":
-    uvicorn.run(
-        "main:app",
-        host="0.0.0.0",
-        port=8080,
-        reload=True,
-    )
+    uvicorn.run("main:app", host="0.0.0.0", port=8080, reload=True)

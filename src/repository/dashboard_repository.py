@@ -5,7 +5,6 @@ from uuid import UUID
 
 from sqlalchemy import String, and_, cast, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
-
 from src.exceptions import DashboardForbiddenError
 from src.models.achievement_model import Achievement, UserAchievement
 from src.models.daily_quest_model import UserQuest
@@ -658,9 +657,9 @@ async def get_achievements(
                 Achievement.is_active.is_(True)
             )
             .order_by(
-                Achievement.created_at.desc()
+                Achievement.achievement_name.asc()
+)
             )
-        )
 
         achievements = list(
             achievement_result.scalars().all()

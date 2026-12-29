@@ -17,7 +17,7 @@ class RegistrationPayload(TypedDict):
 
 def validate_role(role: str) -> str | None:
     try:
-        UserRole(role.lower())
+        UserRole(role.upper())
     except ValueError:
         allowed_roles = ", ".join(user_role.value for user_role in UserRole)
         return f"Role must be one of: {allowed_roles}"
@@ -46,6 +46,7 @@ def validate_registration(
         return "Full name must be at most 200 characters"
 
     role = payload.get("role")
+    print(role,'role outside validate_role')
     if not isinstance(role, str):
         return "Role is required and must be a string"
     role_error = validate_role(role)
@@ -72,8 +73,9 @@ def validate_registration(
 
     return {
         "full_name": full_name,
-        "role": UserRole(role.lower()),
+        "role": UserRole(role.upper()),
         "email": normalized_email,
         "password": password,
         "remember_me": remember_me,
     }
+ 

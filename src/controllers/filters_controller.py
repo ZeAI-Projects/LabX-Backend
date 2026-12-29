@@ -16,17 +16,8 @@ from src.validators.validator import (
     validate_scalar_parameters,
 )
 
-
 logger = logging.getLogger(__name__)
 
-
-# =========================================================
-# TEMPORARY MOCK IDENTITY - LOCAL TESTING ONLY
-# =========================================================
-
-MOCK_USER_ID = uuid.UUID(
-    "31b3e1f7-b781-49d9-9139-8bc18d336eaa"
-)
 
 # =========================================================
 # VALIDATE FILTER QUERY
@@ -74,28 +65,29 @@ def validate_filter_query(
 async def get_filter_options(
     request: Request,
     database: AsyncSession,
+    user_id: uuid.UUID,
 ) -> FilterResponse:
-    """Retrieve Filter options using temporary mock authentication."""
+    """Retrieve Filter options for the authenticated user."""
 
     # Validate incoming query parameters.
     query = validate_filter_query(request)
 
-    # Validate the requested user against mock identity.
+    # Validate requested user against authenticated identity.
     validate_filter_user(
         query.user_uuid,
-        MOCK_USER_ID,
+        user_id,
     )
 
     # Execute Filter service.
     result = await filter_service.get_filter_options(
         database=database,
-        user_id=MOCK_USER_ID,
+        user_id=user_id,
         query=query,
     )
 
     logger.info(
         "Filter options retrieved successfully. user_id=%s",
-        MOCK_USER_ID,
+        user_id,
     )
 
     # Return Filter API response.
