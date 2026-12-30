@@ -1,3 +1,4 @@
+
 import uuid
 from typing import Literal,Annotated
 from collections.abc import Awaitable, Callable
@@ -7,11 +8,13 @@ from fastapi.responses import JSONResponse
 from fastapi.routing import APIRoute
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from database import get_db_session
+
+# Controllers
 from src.controllers.achievements_controller import (
     get_achievement_by_uuid,
     get_achievements,
 )
-from database import get_db_session
 from src.controllers.auth_controller import (
     register,
     login,
@@ -38,24 +41,28 @@ from src.models.chat_schemas import (
     ErrorResponse,
     SuggestionsResponse,
 )
-from src.models.schemas import (
-    AuthEnvelope,
-    ForgetPasswordRequest,
-    LoginRequest,
-    LoginResponse,
-    RefreshTokenResponse,
-    SendOtpRequest,
-    VerifyOtpRequest,
-    VerifyOtpResponse,
-)
 
+from src.controllers.dashboard_controller import get_dashboard
+from src.controllers.daily_quest_controller import (
+    get_daily_quests,
+    submit_daily_quest,
+)
 from src.controllers import (
     leaderboard_controller,
     passports_controller,
     profiles_controller,
 )
 from src.controllers.filters_controller import get_filter_options
+
+# Models
+
 from src.models.common_schemas import ApiResponse, GeneralErrorResponse
+from src.models.dashboard_schemas import DashboardResponse
+from src.models.daily_quest_schemas import (
+    DailyQuestCompletionRequest,
+    DailyQuestCompletionResponse,
+    DailyQuestListResponse,
+)
 from src.models.filter_schemas import FilterQuery, FilterResponse
 from src.models.leaderboard_schemas import (
     LeaderboardError,
@@ -67,9 +74,21 @@ from src.models.passport_schemas import (
     FounderPassportReadData,
 )
 from src.models.profile_schemas import ProfileReadData
-from src.service.auth_service import (
-    get_current_user,
+from src.models.schemas import (
+    AuthEnvelope,
+    ForgetPasswordRequest,
+    LoginRequest,
+    LoginResponse,
+    RefreshTokenResponse,
+    SendOtpRequest,
+    VerifyOtpRequest,
+    VerifyOtpResponse,
 )
+
+# Authentication
+from src.service.auth_service import get_current_user
+
+# Utilities
 from src.utils.openapi_utils import (
     API_ERRORS,
     query_parameters,
@@ -77,6 +96,7 @@ from src.utils.openapi_utils import (
 )
 from src.utils.route_utils import QueryErrorRoute
 from src.validators.validator import validate_scalar_parameters
+
 
 POSTGRES_BIGINT_MAX = (1 << 63) - 1
 
@@ -119,6 +139,11 @@ def health() -> dict[str, int | str | None]:
         "data": None,
     }
 
+
+# --------------------------------------------------
+# AUTHENTICATION
+# --------------------------------------------------
+
 @router.post(
     "/register",
     status_code=status.HTTP_201_CREATED,
@@ -135,7 +160,10 @@ async def register_account(
     database: AsyncSession = Depends(get_db_session),
 ) -> JSONResponse:
     """Register an account through the auth controller."""
-    return await register(request=request, database=database)
+    return await register(
+        request=request,
+        database=database,
+    )
 
 
 @router.post(
@@ -164,7 +192,10 @@ async def login_account(
     database: AsyncSession = Depends(get_db_session),
 ) -> JSONResponse:
     """Authenticate an account through the auth controller."""
-    return await login(request=request, database=database)
+    return await login(
+        request=request,
+        database=database,
+    )
 
 
 @router.get(
@@ -186,7 +217,10 @@ async def refresh_account_token(
     database: AsyncSession = Depends(get_db_session),
 ) -> JSONResponse:
     """Refresh an account session through the auth controller."""
-    return await refresh_token(http_request=request, database=database)
+    return await refresh_token(
+        http_request=request,
+        database=database,
+    )
 
 
 @router.post(
@@ -240,7 +274,10 @@ async def verify_account_otp(
     database: AsyncSession = Depends(get_db_session),
 ) -> JSONResponse:
     """Verify an account OTP through the auth controller."""
-    return await verify_otp(request=request, database=database)
+    return await verify_otp(
+        request=request,
+        database=database,
+    )
 
 
 @router.post(
@@ -263,9 +300,12 @@ async def verify_account_otp(
         500: {"model": AuthEnvelope},
     },
 )
-async def forget_account_password(request: Request) -> JSONResponse:
+async def forget_account_password(
+    request: Request,
+) -> JSONResponse:
     """Verify a recovery OTP and update the account password."""
     return await forget_password(request=request)
+
 
 # --------------------------------------------------
 # PROFILE
@@ -286,7 +326,7 @@ async def get_profile(
     database: AsyncSession = Depends(get_db_session),
 ):
     """Return the authenticated founder's profile."""
-    print('user_id', user_id)
+
     return await profiles_controller.get_profile(
         request,
         database,
@@ -310,6 +350,7 @@ async def get_public_profile(
     database: AsyncSession = Depends(get_db_session),
 ):
     """Return a founder's redacted public profile."""
+
     return await profiles_controller.get_profile(
         request,
         database,
@@ -357,6 +398,7 @@ async def put_profile(
 # --------------------------------------------------
 # FOUNDER PASSPORT
 # --------------------------------------------------
+
 @api_router.get(
     "/founder-passport",
     response_model=ApiResponse[FounderPassportReadData],
@@ -438,13 +480,6 @@ async def post_founder_passport(
 # --------------------------------------------------
 # LEADERBOARD
 # --------------------------------------------------
-# TEMPORARY LOCAL TESTING:
-# Authentication is handled by the mock identity inside
-# leaderboard_controller.py.
-#
-# Restore Depends(get_current_user) when enabling real
-# authentication for the Leaderboard endpoint.
-# --------------------------------------------------
 
 @api_router.get(
     "/leaderboard",
@@ -452,6 +487,7 @@ async def post_founder_passport(
     summary="Get LabX or LabX Pulse founder rankings",
     response_model=LeaderboardResponse,
     openapi_extra={
+        "security": [{"bearerAuth": []}],
         "responses": {
             "422": None,
         },
@@ -478,18 +514,21 @@ async def post_founder_passport(
 async def get_leaderboard(
     request: Request,
     query: Annotated[LeaderboardQuery, Query()],
+    user_id: uuid.UUID = Depends(get_current_user),
     database: Annotated[
         AsyncSession,
         Depends(get_db_session),
-    ],
+    ] = None,
 ) -> LeaderboardResponse:
-    """Return rankings and overview KPIs."""
+    """Return rankings and overview KPIs for the authenticated founder."""
 
     return await leaderboard_controller.get_leaderboard(
-        request,
-        database,
-        query,
+        request=request,
+        database=database,
+        query=query,
+        user_id=user_id,
     )
+
 
 # --------------------------------------------------
 # ACHIEVEMENTS
@@ -509,6 +548,8 @@ async def achievements(
     user_id: uuid.UUID = Depends(get_current_user),
     database: AsyncSession = Depends(get_db_session),
 ):
+    """Retrieve achievements for the authenticated founder."""
+
     return await get_achievements(
         database=database,
         status=status,
@@ -530,11 +571,14 @@ async def achievement_detail(
     user_id: uuid.UUID = Depends(get_current_user),
     database: AsyncSession = Depends(get_db_session),
 ):
+    """Retrieve an achievement by UUID."""
+
     return await get_achievement_by_uuid(
         achievement_uuid,
         database,
         user_id=user_id,
     )
+
 
 # --------------------------------------------------
 # FILTER OPTIONS
@@ -546,6 +590,7 @@ async def achievement_detail(
     summary="Get selectable filter and project options",
     response_model=FilterResponse,
     openapi_extra={
+        "security": [{"bearerAuth": []}],
         "parameters": query_parameters(FilterQuery),
         "responses": {
             "422": None,
@@ -567,12 +612,92 @@ async def achievement_detail(
 async def filter_options(
     request: Request,
     database: AsyncSession = Depends(get_db_session),
+    user_id: uuid.UUID = Depends(get_current_user),
 ) -> FilterResponse:
-    """Return filter options using temporary mock authentication."""
+    """Return filter options for the authenticated user."""
 
     return await get_filter_options(
         request=request,
         database=database,
+        user_id=user_id,
+    )
+
+
+# --------------------------------------------------
+# DASHBOARD
+# --------------------------------------------------
+
+@api_router.get(
+    "/dashboard",
+    response_model=DashboardResponse,
+    responses={
+        400: {"model": GeneralErrorResponse},
+        401: {"model": GeneralErrorResponse},
+        403: {"model": GeneralErrorResponse},
+        404: {"model": GeneralErrorResponse},
+        500: {"model": GeneralErrorResponse},
+        503: {"model": GeneralErrorResponse},
+    },
+    tags=["Dashboard"],
+    openapi_extra={"security": [{"bearerAuth": []}]},
+)
+async def dashboard_endpoint(
+    request: Request,
+    user_id: uuid.UUID = Depends(get_current_user),
+    database: AsyncSession = Depends(get_db_session),
+) -> JSONResponse:
+    """Retrieve the authenticated founder's dashboard."""
+
+    return await get_dashboard(
+        request=request,
+        database=database,
+        user_id=user_id,
+    )
+
+
+# --------------------------------------------------
+# DAILY QUEST
+# --------------------------------------------------
+
+@api_router.get(
+    "/daily-quest",
+    response_model=DailyQuestListResponse,
+    responses=API_ERRORS,
+    tags=["Daily Quest"],
+    openapi_extra={"security": [{"bearerAuth": []}]},
+)
+async def daily_quest_list_endpoint(
+    user_id: uuid.UUID = Depends(get_current_user),
+    database: AsyncSession = Depends(get_db_session),
+) -> JSONResponse:
+    """Retrieve active Daily Quests."""
+
+    return await get_daily_quests(
+        database=database,
+        user_id=user_id,
+    )
+
+
+@api_router.post(
+    "/daily-quest",
+    response_model=DailyQuestCompletionResponse,
+    responses=API_ERRORS,
+    tags=["Daily Quest"],
+    openapi_extra={"security": [{"bearerAuth": []}]},
+)
+async def daily_quest_submit_endpoint(
+    request: DailyQuestCompletionRequest,
+    user_id: uuid.UUID = Depends(get_current_user),
+    database: AsyncSession = Depends(get_db_session),
+) -> JSONResponse:
+    """Submit an authenticated founder's Daily Quest response."""
+
+    return await submit_daily_quest(
+        database=database,
+        user_id=user_id,
+        request=request,
+    )
+
     )
 
 @router.get(

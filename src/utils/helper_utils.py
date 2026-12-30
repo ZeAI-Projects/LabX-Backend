@@ -4,6 +4,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from json import JSONDecodeError
 from typing import Any, TypeVar
+from collections.abc import Mapping
  
 import httpx
 import jwt
@@ -315,7 +316,15 @@ def is_valid_uuid(value: str) -> bool:
         uuid.UUID(value)
         return True
     except ValueError:
-        return False
+        return None
+
+
+def utc_timestamp() -> str:
+    """Return the current UTC time in the API timestamp format."""
+    return datetime.now(timezone.utc).isoformat(timespec="seconds").replace(
+        "+00:00",
+        "Z",
+    )
 
 
 def send_response(
@@ -370,4 +379,47 @@ def send_error_response(
             "error_code": error_code,
         },
     )
- 
+
+
+def send_api_error_response(
+    status_code: int,
+    message: str,
+    error: str,
+    headers: Mapping[str, str] | None = None,
+) -> JSONResponse:
+    """Build the shared standardized API error response envelope."""
+    return JSONResponse(
+        status_code=status_code,
+        headers=headers,
+        content={
+            "status": status_code,
+            "message": message,
+            "error": error,
+            "request_id": str(uuid.uuid4()),
+            "timestamp": utc_timestamp(),
+        },
+    )
+
+def send_error_response(
+    status_code: int,
+    message: str,
+    error: str,
+    error_code: str | None = None,
+) -> JSONResponse:
+    """Build the standardized response for unexpected API errors."""
+
+    response = {
+        "status": status_code,
+        "message": message,
+        "error": error,
+        "request_id": str(uuid.uuid4()),
+        "timestamp": utc_timestamp(),
+    }
+
+    if error_code is not None:
+        response["error_code"] = error_code
+
+    return JSONResponse(
+        status_code=status_code,
+        content=response,
+    )

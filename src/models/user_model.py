@@ -6,7 +6,7 @@ from sqlalchemy.dialects.postgresql import ENUM, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from database import base
-from src.models.base import database_now
+from src.models.base import ER_ENUM, database_now
 
 
 class UserRole(str, enum.Enum):
@@ -46,7 +46,7 @@ class User(base):
         server_default=text("'FOUNDER'"),
     )
     avatar_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
-    verification_status: Mapped[str | None] = mapped_column(String(25), nullable=True)
+    verification_status: Mapped[str | None] = mapped_column(ER_ENUM, nullable=True)
     verified_at: Mapped[object | None] = mapped_column(DateTime(timezone=False), nullable=True)
     has_founder_passport: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("FALSE"))
     otp_value: Mapped[str | None] = mapped_column(String(10), nullable=True)
@@ -59,3 +59,4 @@ class User(base):
     created_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
     modified_at: Mapped[object | None] = mapped_column(DateTime(timezone=False), nullable=True)
     modified_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+ 
